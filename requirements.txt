@@ -1,0 +1,12 @@
+livekit-agents
+livekit-api
+livekit-plugins-deepgram
+livekit-plugins-google
+livekit-plugins-sarvam
+livekit-plugins-silero
+fastapi
+uvicorn
+python-dotenv
+httpx
+pytest
+pytest-asyncio
