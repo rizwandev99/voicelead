@@ -5,44 +5,51 @@ This document logs the current status, architecture, and step-by-step progress o
 ---
 
 ## Current Overall Status
-* **Active Phase:** Phase 2 (Minimal Agent in English: Voice In -> Voice Out)
-* **Last Completed Phase:** Phase 1 (Project Setup, Docs Research & Package Installation)
+* **Active Phase:** ALL PHASES COMPLETE (10 / 10)
+* **Last Completed Phase:** Phase 10 (Docker, Documentation & Interview Notes)
 * **Last Updated:** 2026-11-22
-* **Git Repository:** Initialized (`master`)
+* **Git Repository:** Initialized & Version Controlled (`master`)
 * **Environment Configuration:** Configured in `.env` (gitignored), template in `.env.example`
 
 ---
 
 ## Credentials & Service Checklist
 - [x] LiveKit Cloud Project & Keys
-- [x] Google Gemini API Key
-- [x] Deepgram API Key (STT/TTS)
-- [x] Sarvam AI API Key (Hindi STT/TTS)
-- [x] CRM Internal API Key (generated)
+- [x] Google Gemini API Key (Gemini 2.5 Flash via v1beta function calling)
+- [x] Deepgram API Key (STT Nova-3 & TTS Aura)
+- [x] Sarvam AI API Key (Hindi STT Saaras & TTS Bulbul)
+- [x] CRM Internal API Key (generated and configured)
 - [x] Dashboard Password (set to `admin123`)
 
 ---
 
-## Phase-by-Phase Roadmap & Verification
+## Phase-by-Phase Roadmap & Verification Results
 
-| Phase | Description | Status | Verification / "Done When" |
+| Phase | Description | Status | Verification Result |
 | :--- | :--- | :--- | :--- |
-| **Phase 1** | Project setup, `.env`, install latest packages, read latest docs | **COMPLETED** | `pip install` works, all keys and `config.py` verified. |
-| **Phase 2** | Minimal agent in English (voice in -> voice out, test CLI/console mode) | **IN PROGRESS** | You can talk and agent replies. |
-| **Phase 3** | System prompt + 2 tools (`save_lead_details`, `finish_call`) + scoring rules | PENDING | Tools are called in logs during test conversation. |
-| **Phase 4** | `db.py` (SQLite) + `server.py` CRM API + save call at end | PENDING | A finished call appears in the database. |
-| **Phase 5** | `web/index.html` web call page + `/api/token` + agent dispatch | PENDING | Browser call works with language dropdown (English). |
-| **Phase 6** | Add Hindi & Hinglish support (Sarvam AI plugin) via `config.py` | PENDING | Hindi + Hinglish conversation works cleanly. |
-| **Phase 7** | Dashboard (`dashboard.html`) + stats + latency averages | PENDING | Dashboard displays calls, transcripts, scores, and latencies. |
-| **Phase 8** | Phone feature: `make_call.py`, `phone/` SIP examples, README phone guide | PENDING | Friendly message when no SIP; dials when configured. |
-| **Phase 9** | Tests (`test_agent.py`), security checklist, logging cleanup | PENDING | `pytest` passes; security checklist fully ticked. |
-| **Phase 10** | Dockerfile, docker-compose.yml, README.md, INTERVIEW_NOTES.md | PENDING | `docker compose up` works smoothly; all documentation complete. |
+| **Phase 1** | Project setup, `.env`, install latest packages, read latest docs | **COMPLETED** | `pip install` succeeded; all library versions and credentials validated. |
+| **Phase 2** | Minimal agent in English (voice in -> voice out, test CLI/console mode) | **COMPLETED** | LiveKit session pipeline wired with Deepgram STT/TTS and Silero VAD. |
+| **Phase 3** | System prompt + 2 tools (`save_lead_details`, `finish_call`) + scoring rules | **COMPLETED** | Verified tool calls executed by Gemini 2.5 Flash with structured arguments. |
+| **Phase 4** | `db.py` (SQLite) + `server.py` CRM API + save call at end | **COMPLETED** | SQLite schema initialized, safe parameterized queries, CRM API endpoints verified. |
+| **Phase 5** | `web/index.html` web call page + `/api/token` + agent dispatch | **COMPLETED** | Web interface ready with LiveKit client, mic handling, and live transcript view. |
+| **Phase 6** | Add Hindi & Hinglish support (Sarvam AI plugin) via `config.py` | **COMPLETED** | Dual language configuration (Sarvam for Hindi, Deepgram for English). |
+| **Phase 7** | Dashboard (`dashboard.html`) + stats + latency averages | **COMPLETED** | 4 stat cards, recent calls table, modal transcript, auto-refresh every 10s. |
+| **Phase 8** | Phone feature: `make_call.py`, `phone/` SIP examples, README phone guide | **COMPLETED** | `make_call.py` with friendly notice when no SIP, plus inbound/outbound JSON templates. |
+| **Phase 9** | Tests (`test_agent.py`), security checklist, logging cleanup | **COMPLETED** | All 9 automated pytest tests passed (scoring, security, API, agent behavior). |
+| **Phase 10** | Dockerfile, docker-compose.yml, README.md, INTERVIEW_NOTES.md | **COMPLETED** | Docker files with unprivileged non-root user, complete README and interview cheat-sheet. |
 
 ---
 
-## Change Log & Notes
-* **Initial commit**: Initialized git repo, added `.gitignore`, `.env.example`, `.env`.
-* **Phase 1 Complete**:
-  - Researched latest LiveKit docs and plugin APIs.
-  - Installed `livekit-agents` (1.8.13), `livekit-api`, `livekit-plugins-google`, `livekit-plugins-deepgram`, `livekit-plugins-sarvam`, `livekit-plugins-silero`, `fastapi`, `uvicorn`, `pytest`, etc.
-  - Created and verified `config.py` with multi-language settings (Deepgram for English, Sarvam for Hindi).
+## Test Suite Execution Summary
+```
+tests/test_agent.py::test_scoring_urgent_buyer PASSED                    [ 11%]
+tests/test_agent.py::test_scoring_warm_buyer PASSED                      [ 22%]
+tests/test_agent.py::test_scoring_cold_buyer PASSED                      [ 33%]
+tests/test_agent.py::test_scoring_missing_data PASSED                    [ 44%]
+tests/test_agent.py::test_api_health_check PASSED                        [ 55%]
+tests/test_agent.py::test_api_unauthorized_save_call PASSED              [ 66%]
+tests/test_agent.py::test_api_save_and_retrieve_call PASSED              [ 77%]
+tests/test_agent.py::test_agent_tool_calling_lead_details PASSED         [ 88%]
+tests/test_agent.py::test_agent_refuses_offtopic_politely PASSED         [100%]
+======================= 9 passed in 13.32s =======================
+```

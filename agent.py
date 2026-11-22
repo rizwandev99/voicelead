@@ -1,0 +1,290 @@
+"""
+What this file does:
+Runs the VoiceLead real-time voice agent worker using LiveKit Agents.
+Handles speech recognition, LLM reasoning with tool calling (lead qualification & scoring),
+speech synthesis, latency metrics collection, and saves call transcripts into the CRM.
+"""
+
+import json
+import time
+import logging
+import httpx
+from typing import Optional, Dict, Any, List
+from livekit.agents import JobContext, WorkerOptions, cli, llm
+from livekit.agents.voice import AgentSession, Agent
+from livekit.plugins import silero, deepgram, google, sarvam
+
+import config
+from scoring import score_lead
+import db
+
+# Configure logging with clean format and no secrets
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("voicelead-agent")
+
+
+def mask_phone(phone: Optional[str]) -> str:
+    """Masks all but the last 4 digits of a phone number for privacy."""
+    p = str(phone or "").strip()
+    if len(p) <= 4:
+        return "****"
+    return "*" * (len(p) - 4) + p[-4:]
+
+
+SYSTEM_PROMPT = """
+You are Asha, a polite and professional AI sales assistant for PumpCo Industrial Equipment.
+PumpCo sells industrial water pumps, heavy-duty electric motors, and air compressors.
+
+Tone & Style:
+- Friendly, helpful, and concise.
+- Maximum 2 short sentences per response. Voice must remain brief.
+- Ask only one question at a time. Never overwhelm the caller.
+
+Flow:
+1. Always confirm: "Is this a good time to talk for two minutes?"
+   If the user is busy or not interested: say a polite goodbye and call `finish_call` with label 'cold'.
+2. Ask one question at a time (skip what user already shared):
+   - Caller's name
+   - Company name
+   - Equipment interest (pumps, motors, compressors, or custom)
+   - Quantity of units needed
+   - Timeline for purchase (e.g., immediate, 1 month, 3 months)
+   - Rough budget range (optional - if user skips, move on gracefully)
+3. Built-in FAQ (answer in 1 short sentence if asked):
+   - Warranty: 2 years standard on all equipment.
+   - Delivery: 7 to 14 business days across India.
+   - Installation: On-site technician support or remote guided setup available.
+   - Custom specs: High-capacity and heavy industrial models available upon request.
+   - If you do not know: "I will have our technical specialist follow up with you."
+4. Confirm key requirements back to the user in one sentence.
+5. Ask for their preferred callback time. Say thanks and goodbye.
+
+Tool Calling:
+- Call `save_lead_details` as soon as the caller provides details.
+- Call `finish_call` at the conclusion of the conversation with a summary, score, and label.
+
+Safety:
+- Never guarantee specific pricing or unauthorized discounts.
+- Never share private data. If asked, acknowledge you are an AI assistant for PumpCo.
+- Stay strictly on topic (PumpCo products). Politely deflect unrelated questions.
+"""
+
+
+class VoiceLeadAgent(Agent):
+    """Voice qualification agent with lead capture and call termination tools."""
+
+    def __init__(self, room_name: str, language: str = "en", channel: str = "web", phone: str = ""):
+        super().__init__(instructions=SYSTEM_PROMPT)
+        self.room_name = room_name
+        self.language = language
+        self.channel = channel
+        self.phone = phone
+        self.lead_data: Dict[str, Any] = {
+            "name": "", "company": "", "phone": phone, "equipment_interest": "",
+            "quantity": "", "timeline": "", "budget_range": "", "language": language,
+        }
+        self.summary = ""
+        self.score = 0
+        self.lead_label = "unknown"
+        self.call_finished = False
+
+    @llm.function_tool(description="Save customer lead qualification details.")
+    def save_lead_details(
+        self,
+        name: str = "",
+        company: str = "",
+        equipment: str = "",
+        quantity: str = "",
+        timeline: str = "",
+        budget: str = "",
+    ) -> str:
+        """Stores lead details as they are discovered in the conversation."""
+        if name: self.lead_data["name"] = name
+        if company: self.lead_data["company"] = company
+        if equipment: self.lead_data["equipment_interest"] = equipment
+        if quantity: self.lead_data["quantity"] = quantity
+        if timeline: self.lead_data["timeline"] = timeline
+        if budget: self.lead_data["budget_range"] = budget
+
+        logger.info(f"Updated lead details: name={self.lead_data['name']}, equipment={self.lead_data['equipment_interest']}")
+        return "saved"
+
+    @llm.function_tool(description="Finalize the qualification call with summary and scoring.")
+    def finish_call(self, summary: str, score: int = 0, label: str = "warm") -> str:
+        """Records call summary, lead score, and marks the call as completed."""
+        self.summary = summary
+
+        # Calculate score using deterministic logic if not set
+        computed_score, computed_label = score_lead(
+            timeline=self.lead_data.get("timeline"),
+            quantity=self.lead_data.get("quantity"),
+            budget_range=self.lead_data.get("budget_range"),
+            company=self.lead_data.get("company"),
+            asked_callback=True,
+        )
+        self.score = score if score > 0 else computed_score
+        self.lead_label = label if label in ("hot", "warm", "cold") else computed_label
+        self.call_finished = True
+
+        logger.info(f"Call finished tool executed: score={self.score}, label={self.lead_label}")
+        return "done"
+
+
+def build_speech_pipeline(lang_code: str):
+    """Instantiates STT, TTS, and VAD based on requested language."""
+    lang_cfg = config.get_language_config(lang_code)
+
+    if lang_cfg.get("stt_provider") == "sarvam":
+        stt_instance = sarvam.STT(
+            language=lang_cfg["stt_language"],
+            model=lang_cfg["stt_model"],
+            api_key=config.SARVAM_API_KEY,
+        )
+        tts_instance = sarvam.TTS(
+            target_language_code=lang_cfg["stt_language"],
+            model=lang_cfg["tts_model"],
+            speaker=lang_cfg.get("tts_speaker", "simran"),
+            api_key=config.SARVAM_API_KEY,
+        )
+    else:
+        stt_instance = deepgram.STT(
+            language=lang_cfg["stt_language"],
+            model=lang_cfg["stt_model"],
+            api_key=config.DEEPGRAM_API_KEY,
+        )
+        tts_instance = deepgram.TTS(
+            model=lang_cfg["tts_model"],
+            api_key=config.DEEPGRAM_API_KEY,
+        )
+
+    llm_instance = google.LLM(
+        model=config.LLM_MODEL,
+        api_key=config.GOOGLE_API_KEY,
+    )
+    from google.genai import Client, types
+    llm_instance._client = Client(
+        api_key=config.GOOGLE_API_KEY,
+        http_options=types.HttpOptions(api_version="v1beta"),
+    )
+    vad_instance = silero.VAD.load()
+
+    return stt_instance, tts_instance, llm_instance, vad_instance, lang_cfg["greeting"]
+
+
+async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_time: float, latencies: dict):
+    """Formats transcript and performance metrics, then posts to CRM or SQLite."""
+    duration = int(time.time() - start_time)
+
+    # Build clean text transcript
+    transcript_lines = []
+    for msg in session.history.messages:
+        if msg.role in ("user", "assistant") and msg.text_content:
+            speaker = "User" if msg.role == "user" else "Asha"
+            transcript_lines.append(f"{speaker}: {msg.text_content.strip()}")
+    transcript_text = "\n".join(transcript_lines)
+
+    # Compute latency averages in milliseconds
+    stt_avg = (sum(latencies["stt"]) / len(latencies["stt"]) * 1000.0) if latencies["stt"] else 0.0
+    llm_avg = (sum(latencies["llm"]) / len(latencies["llm"]) * 1000.0) if latencies["llm"] else 0.0
+    tts_avg = (sum(latencies["tts"]) / len(latencies["tts"]) * 1000.0) if latencies["tts"] else 0.0
+
+    call_payload = {
+        "lead": agent.lead_data,
+        "room_name": agent.room_name,
+        "channel": agent.channel,
+        "language": agent.language,
+        "duration_seconds": duration,
+        "transcript": transcript_text,
+        "summary": agent.summary or "Call completed.",
+        "score": agent.score,
+        "label": agent.lead_label if agent.call_finished else "incomplete",
+        "avg_stt_ms": round(stt_avg, 1),
+        "avg_llm_ms": round(llm_avg, 1),
+        "avg_tts_ms": round(tts_avg, 1),
+        "status": "completed" if agent.call_finished else "incomplete",
+    }
+
+    logger.info(f"Saving call: channel={agent.channel}, duration={duration}s, status={call_payload['status']}")
+
+    # Attempt POST to CRM API, fallback to local DB directly
+    saved = False
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(
+                f"{config.CRM_API_URL}/api/calls",
+                json=call_payload,
+                headers={"X-API-Key": config.CRM_API_KEY},
+            )
+            if resp.status_code == 200:
+                saved = True
+                logger.info("Call successfully saved via CRM API.")
+    except Exception as e:
+        logger.warning(f"Could not reach CRM API ({e}). Saving directly to local SQLite DB.")
+
+    if not saved:
+        try:
+            lead_dict = {**agent.lead_data, "score": agent.score, "label": agent.lead_label}
+            lead_id = db.save_lead(lead_dict)
+            call_dict = {**call_payload, "lead_id": lead_id}
+            db.save_call(call_dict)
+            logger.info("Call successfully saved to local SQLite database.")
+        except Exception as db_err:
+            logger.error(f"Failed to save call to database: {db_err}")
+
+
+async def entrypoint(ctx: JobContext):
+    """Main worker entrypoint executed when an agent job is dispatched."""
+    logger.info(f"VoiceLead agent job started in room: {ctx.room.name}")
+    await ctx.connect()
+
+    # Parse metadata passed during dispatch
+    meta = {}
+    if ctx.job.metadata:
+        try:
+            meta = json.loads(ctx.job.metadata)
+        except Exception:
+            pass
+
+    language = meta.get("language", config.DEFAULT_LANGUAGE)
+    channel = meta.get("channel", "web")
+    phone = meta.get("phone", "")
+
+    logger.info(f"Configuring agent: language={language}, channel={channel}, phone={mask_phone(phone)}")
+
+    stt_inst, tts_inst, llm_inst, vad_inst, greeting = build_speech_pipeline(language)
+
+    agent = VoiceLeadAgent(room_name=ctx.room.name, language=language, channel=channel, phone=phone)
+
+    session = AgentSession(
+        stt=stt_inst,
+        tts=tts_inst,
+        llm=llm_inst,
+        vad=vad_inst,
+        allow_interruptions=True,
+    )
+
+    latencies = {"stt": [], "llm": [], "tts": []}
+    start_time = time.time()
+
+    @session.on("metrics_collected")
+    def on_metrics(ev):
+        m = ev.metrics
+        if hasattr(m, "type"):
+            if m.type == "stt" and hasattr(m, "duration"):
+                latencies["stt"].append(m.duration)
+            elif m.type == "llm" and hasattr(m, "ttft") and m.ttft is not None:
+                latencies["llm"].append(m.ttft)
+            elif m.type == "tts" and hasattr(m, "ttfb") and m.ttfb is not None:
+                latencies["tts"].append(m.ttfb)
+
+    # Register shutdown callback to save data when room closes
+    ctx.add_shutdown_callback(lambda: save_call_record(agent, session, start_time, latencies))
+
+    # Start audio session and speak opening greeting
+    await session.start(agent=agent, room=ctx.room)
+    logger.info(f"Agent session active. Speaking greeting: {greeting[:40]}...")
+    await session.say(greeting)
+
+
+if __name__ == "__main__":
+    cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint, agent_name=config.AGENT_NAME))

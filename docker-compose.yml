@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  server:
+    build: .
+    container_name: voicelead-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - data-volume:/app
+    command: uvicorn server:app --host 0.0.0.0 --port 8000
+
+  agent:
+    build: .
+    container_name: voicelead-agent
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - data-volume:/app
+    depends_on:
+      - server
+    command: python agent.py start
+
+volumes:
+  data-volume:

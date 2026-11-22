@@ -1,0 +1,10 @@
+{
+  "name": "PumpCo Outbound Trunk",
+  "address": "sip.twilio.com",
+  "transport": "SIP_TRANSPORT_AUTO",
+  "numbers": [
+    "+91XXXXXXXXXX"
+  ],
+  "auth_username": "YOUR_SIP_USERNAME",
+  "auth_password": "YOUR_SIP_PASSWORD"
+}

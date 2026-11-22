@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VoiceLead – PumpCo Voice AI</title>
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+  <style>
+    :root {
+      --primary: #0284c7;
+      --primary-hover: #0369a1;
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: #334155;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --success: #22c55e;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.5rem; }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+      width: 100%;
+      max-width: 520px;
+      padding: 2rem;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4);
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .brand-header {
+      text-align: center;
+    }
+
+    .brand-title {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #38bdf8;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-subtitle {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-top: 0.35rem;
+    }
+
+    .agent-avatar-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 1rem 0;
+    }
+
+    .avatar-circle {
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      background: #0369a1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.2rem;
+      position: relative;
+      transition: all 0.3s ease;
+    }
+
+    .avatar-circle.active {
+      box-shadow: 0 0 0 8px rgba(56, 189, 248, 0.25), 0 0 20px rgba(56, 189, 248, 0.5);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+      100% { transform: scale(1); }
+    }
+
+    .status-badge {
+      margin-top: 0.8rem;
+      font-size: 0.85rem;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      background: #334155;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+
+    .status-badge.connected .status-dot { background: var(--success); }
+    .status-badge.connected { color: #86efac; background: rgba(34, 197, 94, 0.15); }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    label { font-size: 0.85rem; font-weight: 500; color: var(--text-muted); }
+    select {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.75rem;
+      border-radius: 0.5rem;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    button {
+      padding: 0.85rem;
+      border: none;
+      border-radius: 0.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      transition: background 0.2s;
+    }
+
+    .btn-start {
+      background: var(--primary);
+      color: white;
+    }
+    .btn-start:hover:not(:disabled) { background: var(--primary-hover); }
+
+    .btn-end {
+      background: var(--danger);
+      color: white;
+    }
+    .btn-end:hover:not(:disabled) { background: var(--danger-hover); }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .transcript-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      padding: 1rem;
+      height: 160px;
+      overflow-y: auto;
+      font-size: 0.875rem;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .transcript-line {
+      display: flex;
+      flex-direction: column;
+    }
+    .speaker { font-weight: 600; font-size: 0.75rem; margin-bottom: 2px; }
+    .speaker-user { color: #38bdf8; }
+    .speaker-agent { color: #a78bfa; }
+
+    .mic-notice {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .nav-link {
+      text-align: center;
+      font-size: 0.85rem;
+      color: #38bdf8;
+      text-decoration: none;
+    }
+    .nav-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <div class="brand-header">
+      <div class="brand-title">PumpCo Voice Assistant</div>
+      <div class="brand-subtitle">AI Lead Qualification (Hindi & English)</div>
+    </div>
+
+    <div class="agent-avatar-container">
+      <div class="avatar-circle" id="avatar">🎙️</div>
+      <div class="status-badge" id="statusBadge">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Ready to start</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="languageSelect">Select Conversation Language</label>
+      <select id="languageSelect">
+        <option value="en">English (Deepgram Nova-3)</option>
+        <option value="hi">हिन्दी / Hinglish (Sarvam AI)</option>
+      </select>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn-start" id="startBtn" onclick="startCall()">
+        📞 Start Call
+      </button>
+      <button class="btn-end" id="endBtn" onclick="endCall()" disabled>
+        ⏹️ End Call
+      </button>
+    </div>
+
+    <div class="form-group">
+      <label>Live Conversation Activity</label>
+      <div class="transcript-box" id="transcriptBox">
+        <div style="color: #64748b; text-align: center; margin-top: 3rem;">Click "Start Call" and speak into your microphone</div>
+      </div>
+    </div>
+
+    <div class="mic-notice">
+      🔒 Microphone permission is required. Speak naturally; interruptions are enabled.
+    </div>
+
+    <a href="/dashboard" class="nav-link" target="_blank">📊 Open Sales Dashboard</a>
+  </div>
+
+  <script>
+    let currentRoom = null;
+    const startBtn = document.getElementById("startBtn");
+    const endBtn = document.getElementById("endBtn");
+    const statusText = document.getElementById("statusText");
+    const statusBadge = document.getElementById("statusBadge");
+    const avatar = document.getElementById("avatar");
+    const transcriptBox = document.getElementById("transcriptBox");
+    const languageSelect = document.getElementById("languageSelect");
+
+    function updateStatus(text, isConnected = false) {
+      statusText.innerText = text;
+      if (isConnected) {
+        statusBadge.classList.add("connected");
+        avatar.classList.add("active");
+      } else {
+        statusBadge.classList.remove("connected");
+        avatar.classList.remove("active");
+      }
+    }
+
+    function appendTranscript(speaker, text) {
+      if (transcriptBox.innerHTML.includes("Click \"Start Call\"")) {
+        transcriptBox.innerHTML = "";
+      }
+      const line = document.createElement("div");
+      line.className = "transcript-line";
+      const isUser = speaker.toLowerCase().includes("user") || speaker.toLowerCase().includes("caller");
+      line.innerHTML = `<span class="speaker ${isUser ? 'speaker-user' : 'speaker-agent'}">${speaker}</span><span>${text}</span>`;
+      transcriptBox.appendChild(line);
+      transcriptBox.scrollTop = transcriptBox.scrollHeight;
+    }
+
+    async function startCall() {
+      const lang = languageSelect.value;
+      startBtn.disabled = true;
+      languageSelect.disabled = true;
+      updateStatus("Connecting to voice room...");
+
+      try {
+        // Request token from backend
+        const tokenRes = await fetch("/api/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ language: lang })
+        });
+
+        if (!tokenRes.ok) throw new Error("Failed to obtain room token");
+        const data = await tokenRes.json();
+
+        // Connect using LiveKit SDK
+        const room = new LivekitClient.Room({
+          adaptiveStream: true,
+          dynacast: true,
+        });
+
+        currentRoom = room;
+
+        // Play incoming audio from the agent
+        room.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {
+          if (track.kind === LivekitClient.Track.Kind.Audio) {
+            const audioElement = track.attach();
+            document.body.appendChild(audioElement);
+            appendTranscript("Asha (PumpCo)", "Joined the call.");
+          }
+        });
+
+        // Listen for live transcription segments
+        room.on(LivekitClient.RoomEvent.TranscriptionReceived, (segments, participant) => {
+          for (const seg of segments) {
+            if (seg.final && seg.text) {
+              const speaker = participant?.isAgent ? "Asha (PumpCo)" : "You";
+              appendTranscript(speaker, seg.text);
+            }
+          }
+        });
+
+        room.on(LivekitClient.RoomEvent.Disconnected, () => {
+          updateStatus("Call ended");
+          endBtn.disabled = true;
+          startBtn.disabled = false;
+          languageSelect.disabled = false;
+          currentRoom = null;
+        });
+
+        await room.connect(data.url, data.token);
+        await room.localParticipant.setMicrophoneEnabled(true);
+
+        updateStatus("Call connected – Listening & Speaking", true);
+        endBtn.disabled = false;
+        appendTranscript("System", `Connected in room ${data.room}. Agent Asha is connecting...`);
+
+      } catch (err) {
+        console.error("Connection failed:", err);
+        updateStatus("Connection failed: " + err.message);
+        startBtn.disabled = false;
+        languageSelect.disabled = false;
+      }
+    }
+
+    async function endCall() {
+      if (currentRoom) {
+        updateStatus("Disconnecting...");
+        await currentRoom.disconnect();
+      }
+    }
+  </script>
+</body>
+</html>
