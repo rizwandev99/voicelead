@@ -30,5 +30,5 @@ USER appuser
 # Expose default port for FastAPI backend
 EXPOSE 8000
 
-# Default command runs the FastAPI server (uses Railway's $PORT if set, else 8000)
-CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# Run both the background voice worker and FastAPI web server (works on Render free tier)
+CMD ["sh", "-c", "python agent.py start & exec uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}"]
