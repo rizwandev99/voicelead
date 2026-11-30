@@ -178,7 +178,7 @@
     <div class="actions">
       <span id="refreshNotice" style="font-size: 0.75rem; color: var(--text-muted);">Auto-refreshes every 10s</span>
       <a href="/" class="btn" target="_blank">📞 Open Voice Caller</a>
-      <button class="btn" onclick="fetchData()">🔄 Refresh</button>
+      <button class="btn" id="refreshBtn" onclick="fetchData(true)">🔄 Refresh</button>
     </div>
   </div>
 
@@ -223,7 +223,7 @@
         </tr>
       </thead>
       <tbody id="callsTableBody">
-        <tr><td colspan="8" style="text-align:center; color: #64748b;">Loading calls...</td></tr>
+        <tr><td colspan="8" style="text-align:center; color: #94a3b8; padding: 2rem;">⏳ Loading call records... Please wait a moment.</td></tr>
       </tbody>
     </table>
   </div>
@@ -250,7 +250,23 @@
   </div>
 
   <script>
-    async function fetchData() {
+    async function fetchData(isManual = false) {
+      const refreshBtn = document.getElementById("refreshBtn");
+      const refreshNotice = document.getElementById("refreshNotice");
+      if (isManual && refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.innerText = "⏳ Refreshing...";
+      }
+      if (refreshNotice) {
+        refreshNotice.innerText = "Loading latest calls... Please wait";
+      }
+
+      const slowTimer = setTimeout(() => {
+        if (refreshNotice) {
+          refreshNotice.innerText = "Waking up server & database... Please wait";
+        }
+      }, 3000);
+
       try {
         const [statsRes, callsRes] = await Promise.all([
           fetch("/api/stats"),
@@ -277,6 +293,18 @@
         }
       } catch (err) {
         console.error("Failed to load dashboard data:", err);
+        if (refreshNotice) {
+          refreshNotice.innerText = "Could not load data – retrying shortly";
+        }
+      } finally {
+        clearTimeout(slowTimer);
+        if (refreshBtn) {
+          refreshBtn.disabled = false;
+          refreshBtn.innerText = "🔄 Refresh";
+        }
+        if (refreshNotice && refreshNotice.innerText.includes("Loading") || refreshNotice?.innerText.includes("Waking")) {
+          refreshNotice.innerText = "Auto-refreshes every 10s";
+        }
       }
     }
 
@@ -306,9 +334,18 @@
     }
 
     async function openCallDetail(callId) {
+      document.getElementById("modalLeadTitle").innerText = "Loading call details...";
+      document.getElementById("modalInfoGrid").innerHTML = "";
+      document.getElementById("modalSummary").innerText = "⏳ Fetching summary... Please wait.";
+      document.getElementById("modalTranscript").innerText = "⏳ Fetching transcript... Please wait.";
+      document.getElementById("detailModal").classList.add("open");
+
       try {
         const res = await fetch(`/api/calls/${callId}`);
-        if (!res.ok) return;
+        if (!res.ok) {
+          document.getElementById("modalSummary").innerText = "Failed to load call details.";
+          return;
+        }
         const call = await res.json();
 
         document.getElementById("modalLeadTitle").innerText = `${call.lead_name || 'Caller'} – ${call.equipment_interest || 'PumpCo Inquiry'}`;
@@ -324,10 +361,9 @@
 
         document.getElementById("modalSummary").innerText = call.summary || "No summary recorded.";
         document.getElementById("modalTranscript").innerText = call.transcript || "(No spoken transcript recorded)";
-
-        document.getElementById("detailModal").classList.add("open");
       } catch (err) {
         console.error("Failed to fetch call details:", err);
+        document.getElementById("modalSummary").innerText = "Error loading call details.";
       }
     }
 
