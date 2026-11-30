@@ -27,6 +27,12 @@ RUN chown -R appuser:appuser /app
 # Switch to non-root user
 USER appuser
 
+# Limit glibc/ONNX thread memory arenas so container stays well under 512MB RAM
+ENV MALLOC_ARENA_MAX=2 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    TOKENIZERS_PARALLELISM=false
+
 # Expose default port for FastAPI backend
 EXPOSE 8000
 
