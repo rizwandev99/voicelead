@@ -10,7 +10,7 @@ import time
 import logging
 import httpx
 from typing import Optional, Dict, Any, List
-from livekit.agents import JobContext, WorkerOptions, cli, llm
+from livekit.agents import JobContext, JobExecutorType, WorkerOptions, cli, llm
 from livekit.agents.voice import AgentSession, Agent
 from livekit.plugins import silero, deepgram, google, sarvam
 
@@ -130,8 +130,12 @@ class VoiceLeadAgent(Agent):
         return "done"
 
 
+_cached_vad = None
+
+
 def build_speech_pipeline(lang_code: str):
     """Instantiates STT, TTS, and VAD based on requested language."""
+    global _cached_vad
     lang_cfg = config.get_language_config(lang_code)
 
     if lang_cfg.get("stt_provider") == "sarvam":
@@ -166,7 +170,9 @@ def build_speech_pipeline(lang_code: str):
         api_key=config.GOOGLE_API_KEY,
         http_options=types.HttpOptions(api_version="v1beta"),
     )
-    vad_instance = silero.VAD.load()
+    if _cached_vad is None:
+        _cached_vad = silero.VAD.load()
+    vad_instance = _cached_vad
 
     return stt_instance, tts_instance, llm_instance, vad_instance, lang_cfg["greeting"]
 
@@ -291,6 +297,7 @@ if __name__ == "__main__":
         WorkerOptions(
             entrypoint_fnc=entrypoint,
             agent_name=config.AGENT_NAME,
+            job_executor_type=JobExecutorType.THREAD,
             num_idle_processes=0,
             load_threshold=float("inf"),
             initialize_process_timeout=30.0,
