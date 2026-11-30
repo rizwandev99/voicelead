@@ -223,6 +223,86 @@
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+
+    .progress-panel {
+      display: none;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 0.6rem;
+      padding: 0.75rem 0.9rem;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .progress-panel.visible {
+      display: flex;
+    }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .progress-percent {
+      font-weight: 700;
+      color: #fbbf24;
+    }
+
+    .progress-panel.done .progress-percent {
+      color: #4ade80;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      background: #1e293b;
+      border-radius: 9999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #f59e0b, #38bdf8);
+      border-radius: 9999px;
+      transition: width 0.4s ease;
+    }
+
+    .progress-panel.done .progress-fill {
+      background: linear-gradient(90deg, #22c55e, #4ade80);
+    }
+
+    .progress-steps {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.35rem;
+      font-size: 0.7rem;
+      text-align: center;
+    }
+
+    .p-step {
+      padding: 0.28rem 0.2rem;
+      border-radius: 0.35rem;
+      background: #1e293b;
+      color: #64748b;
+      border: 1px solid transparent;
+      transition: all 0.25s ease;
+    }
+
+    .p-step.active {
+      color: #fde68a;
+      border-color: rgba(245, 158, 11, 0.5);
+      background: rgba(245, 158, 11, 0.12);
+    }
+
+    .p-step.done {
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.4);
+      background: rgba(34, 197, 94, 0.12);
+    }
   </style>
 </head>
 <body>
@@ -239,6 +319,22 @@
         <span class="spinner" id="statusSpinner"></span>
         <span class="status-dot" id="statusDot"></span>
         <span id="statusText">Ready to start</span>
+      </div>
+    </div>
+
+    <div class="progress-panel" id="progressPanel">
+      <div class="progress-header">
+        <span id="progressLabel">Connecting...</span>
+        <span class="progress-percent" id="progressPercent">0%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="progress-steps">
+        <div class="p-step" id="stepServer">1. Server</div>
+        <div class="p-step" id="stepRoom">2. Room</div>
+        <div class="p-step" id="stepMic">3. Mic</div>
+        <div class="p-step" id="stepAgent">4. Asha AI</div>
       </div>
     </div>
 
@@ -282,6 +378,54 @@
     const avatar = document.getElementById("avatar");
     const transcriptBox = document.getElementById("transcriptBox");
     const languageSelect = document.getElementById("languageSelect");
+    const progressPanel = document.getElementById("progressPanel");
+    const progressFill = document.getElementById("progressFill");
+    const progressPercent = document.getElementById("progressPercent");
+    const progressLabel = document.getElementById("progressLabel");
+    const stepEls = [
+      document.getElementById("stepServer"),
+      document.getElementById("stepRoom"),
+      document.getElementById("stepMic"),
+      document.getElementById("stepAgent"),
+    ];
+    let progressTick = null;
+    let currentPercent = 0;
+
+    function setConnectionProgress(percent, label, activeStepIndex, isDone = false) {
+      currentPercent = percent;
+      progressPanel.classList.add("visible");
+      progressPanel.classList.toggle("done", isDone);
+      progressFill.style.width = `${percent}%`;
+      progressPercent.innerText = `${Math.round(percent)}%`;
+      progressLabel.innerText = label;
+
+      stepEls.forEach((el, idx) => {
+        el.classList.remove("active", "done");
+        if (isDone || idx < activeStepIndex) {
+          el.classList.add("done");
+        } else if (idx === activeStepIndex) {
+          el.classList.add("active");
+        }
+      });
+    }
+
+    function startSmoothProgress(maxPercent) {
+      stopSmoothProgress();
+      progressTick = setInterval(() => {
+        if (currentPercent < maxPercent) {
+          currentPercent = Math.min(maxPercent, currentPercent + 1);
+          progressFill.style.width = `${currentPercent}%`;
+          progressPercent.innerText = `${Math.round(currentPercent)}%`;
+        }
+      }, 600);
+    }
+
+    function stopSmoothProgress() {
+      if (progressTick) {
+        clearInterval(progressTick);
+        progressTick = null;
+      }
+    }
 
     function updateStatus(text, state = "idle") {
       statusText.innerText = text;
@@ -313,11 +457,14 @@
       startBtn.innerText = "⏳ Connecting...";
       languageSelect.disabled = true;
       updateStatus("Connecting to server... Please wait (up to 30s on first load)", "connecting");
+      setConnectionProgress(10, "Step 1/4: Connecting to server...", 0);
+      startSmoothProgress(35);
       appendTranscript("System", "Starting voice session... Please wait a moment while the server & AI agent get ready.");
 
       const wakeTimer = setTimeout(() => {
         if (statusBadge.classList.contains("connecting")) {
           updateStatus("Waking up AI server... Almost ready, please wait", "connecting");
+          progressLabel.innerText = "Step 1/4: Waking up server (first load)...";
         }
       }, 4500);
 
@@ -334,6 +481,8 @@
         const data = await tokenRes.json();
 
         updateStatus("Joining voice room... Please allow microphone access", "connecting");
+        setConnectionProgress(45, "Step 2/4: Joining voice room...", 1);
+        startSmoothProgress(65);
 
         // Connect using LiveKit SDK
         const room = new LivekitClient.Room({
@@ -346,8 +495,10 @@
         // Play incoming audio from the agent
         room.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {
           if (track.kind === LivekitClient.Track.Kind.Audio) {
+            stopSmoothProgress();
             const audioElement = track.attach();
             document.body.appendChild(audioElement);
+            setConnectionProgress(100, "Connected! Ready to talk", 3, true);
             updateStatus("Call connected – Asha is listening", "connected");
             appendTranscript("Asha (PumpCo)", "Joined the call.");
           }
@@ -364,6 +515,8 @@
         });
 
         room.on(LivekitClient.RoomEvent.Disconnected, () => {
+          stopSmoothProgress();
+          progressPanel.classList.remove("visible", "done");
           updateStatus("Call ended – Transcript saved", "idle");
           endBtn.disabled = true;
           startBtn.disabled = false;
@@ -373,14 +526,19 @@
         });
 
         await room.connect(data.url, data.token);
+        setConnectionProgress(70, "Step 3/4: Enabling microphone...", 2);
         await room.localParticipant.setMicrophoneEnabled(true);
 
+        setConnectionProgress(85, "Step 4/4: Waiting for Asha (AI) to join...", 3);
+        startSmoothProgress(97);
         updateStatus("Connected! Waiting for Asha (AI) to join... Please hold on", "connecting");
         endBtn.disabled = false;
         appendTranscript("System", `Connected to room ${data.room}. Please wait a few seconds while Asha joins...`);
 
       } catch (err) {
         clearTimeout(wakeTimer);
+        stopSmoothProgress();
+        progressPanel.classList.remove("visible", "done");
         console.error("Connection failed:", err);
         updateStatus("Connection failed: " + err.message, "idle");
         startBtn.disabled = false;
