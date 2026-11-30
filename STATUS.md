@@ -53,3 +53,18 @@ tests/test_agent.py::test_agent_tool_calling_lead_details PASSED         [ 88%]
 tests/test_agent.py::test_agent_refuses_offtopic_politely PASSED         [100%]
 ======================= 9 passed in 13.32s =======================
 ```
+
+---
+
+## Next Action Items: Live Demo Deployment (Railway)
+- [ ] **1. Push Repository to GitHub:** Ensure latest code, `Dockerfile`, and requirements are committed to GitHub.
+- [ ] **2. Connect to Railway:**
+  - Create project on Railway directly from the GitHub repo.
+  - Railway will automatically detect and build the `Dockerfile`.
+  - Add environment variables (`LIVEKIT_*`, `GEMINI_*`, `DEEPGRAM_*`, `SARVAM_*`) in Railway Settings.
+- [ ] **3. Verify Live Agent:**
+  - Test public URL on mobile/laptop to confirm voice agent responds smoothly with the local machine off.
+- [ ] **4. Demo Cost Optimization:**
+  - Keep the Railway service **Paused** during downtime ($0 cost).
+  - Click **Unpause** 1 minute before the live interview demo.
+

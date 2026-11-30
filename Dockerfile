@@ -27,8 +27,8 @@ RUN chown -R appuser:appuser /app
 # Switch to non-root user
 USER appuser
 
-# Expose port for FastAPI backend
+# Expose default port for FastAPI backend
 EXPOSE 8000
 
-# Default command runs the FastAPI server
-CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]
+# Default command runs the FastAPI server (uses Railway's $PORT if set, else 8000)
+CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}"]

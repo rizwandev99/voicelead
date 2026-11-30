@@ -1,19 +1,47 @@
 """
 What this file does:
-Manages the SQLite database for VoiceLead using Python's built-in sqlite3.
-Provides clean helper functions to store leads, log call records,
-and query call history and performance metrics using safe parameterized queries.
+Manages the database for VoiceLead.
+Automatically uses Neon PostgreSQL when DATABASE_URL is configured,
+and falls back to local SQLite (voicelead.db) for offline/local development.
 """
 
+import os
 import sqlite3
 import datetime
 from typing import Optional, Dict, Any, List
 
+import config
+
 DB_PATH = "voicelead.db"
 
 
-def get_connection(db_path: str = DB_PATH) -> sqlite3.Connection:
-    """Returns a database connection with row factory enabled."""
+def _is_postgres(db_path: str = DB_PATH) -> bool:
+    """Returns True if DATABASE_URL is set and no custom SQLite path was forced."""
+    db_url = getattr(config, "DATABASE_URL", "") or os.getenv("DATABASE_URL", "")
+    return bool(db_url.strip()) and db_path == DB_PATH
+
+
+def _get_pg_url() -> str:
+    """Returns the PostgreSQL connection string normalized for psycopg2."""
+    db_url = (getattr(config, "DATABASE_URL", "") or os.getenv("DATABASE_URL", "")).strip()
+    if db_url.startswith("postgres://"):
+        db_url = "postgresql://" + db_url[len("postgres://"):]
+    return db_url
+
+
+def _placeholder(is_pg: bool) -> str:
+    """Returns the SQL parameter placeholder for the active database."""
+    return "%s" if is_pg else "?"
+
+
+def get_connection(db_path: str = DB_PATH):
+    """Returns a database connection (PostgreSQL if DATABASE_URL is set, else SQLite)."""
+    if _is_postgres(db_path):
+        import psycopg2
+        from psycopg2.extras import RealDictCursor
+
+        return psycopg2.connect(_get_pg_url(), cursor_factory=RealDictCursor)
+
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     return conn
@@ -21,12 +49,15 @@ def get_connection(db_path: str = DB_PATH) -> sqlite3.Connection:
 
 def init_db(db_path: str = DB_PATH) -> None:
     """Initializes the database tables for leads and calls if they do not exist."""
+    is_pg = _is_postgres(db_path)
+    pk_col = "SERIAL PRIMARY KEY" if is_pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
+
     conn = get_connection(db_path)
     cursor = conn.cursor()
 
-    cursor.execute("""
+    cursor.execute(f"""
         CREATE TABLE IF NOT EXISTS leads (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {pk_col},
             name TEXT,
             company TEXT,
             phone TEXT,
@@ -41,9 +72,9 @@ def init_db(db_path: str = DB_PATH) -> None:
         )
     """)
 
-    cursor.execute("""
+    cursor.execute(f"""
         CREATE TABLE IF NOT EXISTS calls (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id {pk_col},
             lead_id INTEGER,
             room_name TEXT,
             channel TEXT DEFAULT 'web',
@@ -68,15 +99,12 @@ def init_db(db_path: str = DB_PATH) -> None:
 
 def save_lead(lead_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
     """Inserts a new lead into the database and returns its row ID."""
+    is_pg = _is_postgres(db_path)
+    ph = _placeholder(is_pg)
     conn = get_connection(db_path)
     cursor = conn.cursor()
 
-    cursor.execute("""
-        INSERT INTO leads (
-            name, company, phone, equipment_interest, quantity,
-            timeline, budget_range, language, score, label
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
+    values = (
         lead_data.get("name"),
         lead_data.get("company"),
         lead_data.get("phone"),
@@ -87,9 +115,26 @@ def save_lead(lead_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
         lead_data.get("language", "en"),
         int(lead_data.get("score") or 0),
         lead_data.get("label", "unknown"),
-    ))
+    )
 
-    lead_id = cursor.lastrowid or 0
+    placeholders = ", ".join([ph] * 10)
+    returning = " RETURNING id" if is_pg else ""
+    cursor.execute(
+        f"""
+        INSERT INTO leads (
+            name, company, phone, equipment_interest, quantity,
+            timeline, budget_range, language, score, label
+        ) VALUES ({placeholders}){returning}
+        """,
+        values,
+    )
+
+    if is_pg:
+        row = cursor.fetchone()
+        lead_id = int(row["id"]) if row else 0
+    else:
+        lead_id = cursor.lastrowid or 0
+
     conn.commit()
     conn.close()
     return lead_id
@@ -97,16 +142,12 @@ def save_lead(lead_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
 
 def save_call(call_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
     """Saves a call record and returns its row ID."""
+    is_pg = _is_postgres(db_path)
+    ph = _placeholder(is_pg)
     conn = get_connection(db_path)
     cursor = conn.cursor()
 
-    cursor.execute("""
-        INSERT INTO calls (
-            lead_id, room_name, channel, language, started_at,
-            duration_seconds, transcript, summary, score, label,
-            avg_stt_ms, avg_llm_ms, avg_tts_ms, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
+    values = (
         call_data.get("lead_id"),
         call_data.get("room_name"),
         call_data.get("channel", "web"),
@@ -121,9 +162,27 @@ def save_call(call_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
         float(call_data.get("avg_llm_ms") or 0.0),
         float(call_data.get("avg_tts_ms") or 0.0),
         call_data.get("status", "completed"),
-    ))
+    )
 
-    call_id = cursor.lastrowid or 0
+    placeholders = ", ".join([ph] * 14)
+    returning = " RETURNING id" if is_pg else ""
+    cursor.execute(
+        f"""
+        INSERT INTO calls (
+            lead_id, room_name, channel, language, started_at,
+            duration_seconds, transcript, summary, score, label,
+            avg_stt_ms, avg_llm_ms, avg_tts_ms, status
+        ) VALUES ({placeholders}){returning}
+        """,
+        values,
+    )
+
+    if is_pg:
+        row = cursor.fetchone()
+        call_id = int(row["id"]) if row else 0
+    else:
+        call_id = cursor.lastrowid or 0
+
     conn.commit()
     conn.close()
     return call_id
@@ -131,16 +190,21 @@ def save_call(call_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
 
 def list_calls(limit: int = 50, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
     """Retrieves the most recent call records with lead information."""
+    is_pg = _is_postgres(db_path)
+    ph = _placeholder(is_pg)
     conn = get_connection(db_path)
     cursor = conn.cursor()
 
-    cursor.execute("""
+    cursor.execute(
+        f"""
         SELECT c.*, l.name as lead_name, l.company as lead_company, l.phone as lead_phone
         FROM calls c
         LEFT JOIN leads l ON c.lead_id = l.id
         ORDER BY c.id DESC
-        LIMIT ?
-    """, (limit,))
+        LIMIT {ph}
+        """,
+        (limit,),
+    )
 
     rows = [dict(row) for row in cursor.fetchall()]
     conn.close()
@@ -149,17 +213,22 @@ def list_calls(limit: int = 50, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
 
 def get_call(call_id: int, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
     """Retrieves full details for a single call by its ID."""
+    is_pg = _is_postgres(db_path)
+    ph = _placeholder(is_pg)
     conn = get_connection(db_path)
     cursor = conn.cursor()
 
-    cursor.execute("""
+    cursor.execute(
+        f"""
         SELECT c.*, l.name as lead_name, l.company as lead_company,
                l.phone as lead_phone, l.equipment_interest, l.quantity as lead_quantity,
                l.timeline as lead_timeline, l.budget_range as lead_budget
         FROM calls c
         LEFT JOIN leads l ON c.lead_id = l.id
-        WHERE c.id = ?
-    """, (call_id,))
+        WHERE c.id = {ph}
+        """,
+        (call_id,),
+    )
 
     row = cursor.fetchone()
     conn.close()
@@ -171,27 +240,30 @@ def get_stats(db_path: str = DB_PATH) -> Dict[str, Any]:
     conn = get_connection(db_path)
     cursor = conn.cursor()
 
-    cursor.execute("SELECT COUNT(*) FROM calls")
-    total_calls = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) AS cnt FROM calls")
+    total_calls = cursor.fetchone()["cnt"]
 
-    cursor.execute("SELECT COUNT(*) FROM calls WHERE label = 'hot'")
-    hot_leads = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) AS cnt FROM calls WHERE label = 'hot'")
+    hot_leads = cursor.fetchone()["cnt"]
 
-    cursor.execute("SELECT COUNT(*) FROM calls WHERE label = 'warm'")
-    warm_leads = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) AS cnt FROM calls WHERE label = 'warm'")
+    warm_leads = cursor.fetchone()["cnt"]
 
-    cursor.execute("SELECT COUNT(*) FROM calls WHERE label = 'cold'")
-    cold_leads = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) AS cnt FROM calls WHERE label = 'cold'")
+    cold_leads = cursor.fetchone()["cnt"]
 
     cursor.execute("""
-        SELECT AVG(avg_stt_ms), AVG(avg_llm_ms), AVG(avg_tts_ms)
+        SELECT AVG(avg_stt_ms) AS avg_stt, AVG(avg_llm_ms) AS avg_llm, AVG(avg_tts_ms) AS avg_tts
         FROM calls WHERE status = 'completed'
     """)
-    avg_stt, avg_llm, avg_tts = cursor.fetchone()
+    avg_row = cursor.fetchone()
+    avg_stt = avg_row["avg_stt"]
+    avg_llm = avg_row["avg_llm"]
+    avg_tts = avg_row["avg_tts"]
 
-    cursor.execute("SELECT language, COUNT(*) FROM calls GROUP BY language")
+    cursor.execute("SELECT language, COUNT(*) AS cnt FROM calls GROUP BY language")
     lang_rows = cursor.fetchall()
-    languages_split = {row[0]: row[1] for row in lang_rows}
+    languages_split = {row["language"]: row["cnt"] for row in lang_rows}
 
     conn.close()
 

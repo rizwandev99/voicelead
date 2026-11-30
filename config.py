@@ -31,6 +31,7 @@ CRM_API_KEY = os.getenv("CRM_API_KEY", "voicelead_crm_secret_key_8f3a9b1c7d2e")
 DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "admin123")
 DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "en")
 CRM_WEBHOOK_URL = os.getenv("CRM_WEBHOOK_URL", "")
+DATABASE_URL = os.getenv("DATABASE_URL", "")
 
 # Phone / SIP settings
 SIP_OUTBOUND_TRUNK_ID = os.getenv("SIP_OUTBOUND_TRUNK_ID", "")
