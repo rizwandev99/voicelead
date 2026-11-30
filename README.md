@@ -1,3 +1,13 @@
+---
+title: VoiceLead
+emoji: 🎙️
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 8000
+pinned: false
+---
+
 # VoiceLead – Hindi & English Voice AI Lead-Qualification Agent
 
 > A production-style, low-latency conversational Voice AI agent built for **PumpCo Industrial Equipment** (industrial pumps, motors, and compressors). Evaluates prospective buyers via web browser or telephone, scores lead intent (Hot / Warm / Cold), logs full transcripts, and surfaces latency performance on a live marketing dashboard.
