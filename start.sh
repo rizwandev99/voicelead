@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -e
 
+# Ensure pip --user binaries (like uvicorn) are on PATH in non-interactive shells
+export PATH="$HOME/.local/bin:$PATH"
+
+# Stop any previous instances cleanly so port 8000 never conflicts on restart
+pkill -f "agent.py start" 2>/dev/null || true
+pkill -f "uvicorn server:app" 2>/dev/null || true
+
 echo "Starting VoiceLead AI Worker (agent.py)..."
 python agent.py start &
 AGENT_PID=$!
