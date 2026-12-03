@@ -15,10 +15,10 @@ import config
 DB_PATH = "voicelead.db"
 
 
-def _is_postgres(db_path: str = DB_PATH) -> bool:
+def _is_postgres(db_path: Optional[str] = None) -> bool:
     """Returns True if DATABASE_URL is set and no custom SQLite path was forced."""
     db_url = getattr(config, "DATABASE_URL", "") or os.getenv("DATABASE_URL", "")
-    return bool(db_url.strip()) and db_path == DB_PATH
+    return bool(db_url.strip()) and (db_path is None or db_path == DB_PATH)
 
 
 def _get_pg_url() -> str:
@@ -34,25 +34,27 @@ def _placeholder(is_pg: bool) -> str:
     return "%s" if is_pg else "?"
 
 
-def get_connection(db_path: str = DB_PATH):
+def get_connection(db_path: Optional[str] = None):
     """Returns a database connection (PostgreSQL if DATABASE_URL is set, else SQLite)."""
-    if _is_postgres(db_path):
+    resolved_path = db_path or DB_PATH
+    if _is_postgres(resolved_path):
         import psycopg2
         from psycopg2.extras import RealDictCursor
 
         return psycopg2.connect(_get_pg_url(), cursor_factory=RealDictCursor)
 
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(resolved_path)
     conn.row_factory = sqlite3.Row
     return conn
 
 
-def init_db(db_path: str = DB_PATH) -> None:
+def init_db(db_path: Optional[str] = None) -> None:
     """Initializes the database tables for leads and calls if they do not exist."""
-    is_pg = _is_postgres(db_path)
+    resolved_path = db_path or DB_PATH
+    is_pg = _is_postgres(resolved_path)
     pk_col = "SERIAL PRIMARY KEY" if is_pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
 
-    conn = get_connection(db_path)
+    conn = get_connection(resolved_path)
     cursor = conn.cursor()
 
     cursor.execute(f"""
@@ -97,11 +99,12 @@ def init_db(db_path: str = DB_PATH) -> None:
     conn.close()
 
 
-def save_lead(lead_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
+def save_lead(lead_data: Dict[str, Any], db_path: Optional[str] = None) -> int:
     """Inserts a new lead into the database and returns its row ID."""
-    is_pg = _is_postgres(db_path)
+    resolved_path = db_path or DB_PATH
+    is_pg = _is_postgres(resolved_path)
     ph = _placeholder(is_pg)
-    conn = get_connection(db_path)
+    conn = get_connection(resolved_path)
     cursor = conn.cursor()
 
     values = (
@@ -140,11 +143,12 @@ def save_lead(lead_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
     return lead_id
 
 
-def save_call(call_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
+def save_call(call_data: Dict[str, Any], db_path: Optional[str] = None) -> int:
     """Saves a call record and returns its row ID."""
-    is_pg = _is_postgres(db_path)
+    resolved_path = db_path or DB_PATH
+    is_pg = _is_postgres(resolved_path)
     ph = _placeholder(is_pg)
-    conn = get_connection(db_path)
+    conn = get_connection(resolved_path)
     cursor = conn.cursor()
 
     values = (
@@ -188,11 +192,12 @@ def save_call(call_data: Dict[str, Any], db_path: str = DB_PATH) -> int:
     return call_id
 
 
-def list_calls(limit: int = 50, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+def list_calls(limit: int = 50, db_path: Optional[str] = None) -> List[Dict[str, Any]]:
     """Retrieves the most recent call records with lead information."""
-    is_pg = _is_postgres(db_path)
+    resolved_path = db_path or DB_PATH
+    is_pg = _is_postgres(resolved_path)
     ph = _placeholder(is_pg)
-    conn = get_connection(db_path)
+    conn = get_connection(resolved_path)
     cursor = conn.cursor()
 
     cursor.execute(
@@ -211,11 +216,12 @@ def list_calls(limit: int = 50, db_path: str = DB_PATH) -> List[Dict[str, Any]]:
     return rows
 
 
-def get_call(call_id: int, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
+def get_call(call_id: int, db_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Retrieves full details for a single call by its ID."""
-    is_pg = _is_postgres(db_path)
+    resolved_path = db_path or DB_PATH
+    is_pg = _is_postgres(resolved_path)
     ph = _placeholder(is_pg)
-    conn = get_connection(db_path)
+    conn = get_connection(resolved_path)
     cursor = conn.cursor()
 
     cursor.execute(
@@ -235,7 +241,7 @@ def get_call(call_id: int, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
     return dict(row) if row else None
 
 
-def get_stats(db_path: str = DB_PATH) -> Dict[str, Any]:
+def get_stats(db_path: Optional[str] = None) -> Dict[str, Any]:
     """Computes summary statistics for total calls, lead qualification, and latencies."""
     conn = get_connection(db_path)
     cursor = conn.cursor()

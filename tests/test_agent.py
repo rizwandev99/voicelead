@@ -80,6 +80,16 @@ def test_scoring_missing_data():
 # 2. CRM API and Security Tests
 # ==============================================================================
 
+@pytest.fixture(autouse=True)
+def isolated_test_db(tmp_path, monkeypatch):
+    """Isolates all tests to a temporary SQLite DB so live Neon Postgres is never polluted."""
+    test_db = str(tmp_path / "test_voicelead.db")
+    monkeypatch.setattr(config, "DATABASE_URL", "")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(db, "DB_PATH", test_db)
+    db.init_db(test_db)
+
+
 @pytest.fixture
 def client():
     return TestClient(server.app)
