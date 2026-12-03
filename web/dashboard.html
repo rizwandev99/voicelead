@@ -176,7 +176,7 @@
       <div class="brand-subtitle">Real-time Lead Scoring & Voice Latency Analytics</div>
     </div>
     <div class="actions">
-      <span id="refreshNotice" style="font-size: 0.75rem; color: var(--text-muted);">Auto-refreshes every 10s</span>
+      <span id="refreshNotice" style="font-size: 0.75rem; color: var(--text-muted); font-variant-numeric: tabular-nums;">Next refresh in 10s</span>
       <a href="/" class="btn" target="_blank">📞 Open Voice Caller</a>
       <button class="btn" id="refreshBtn" onclick="fetchData(true)">🔄 Refresh</button>
     </div>
@@ -250,7 +250,19 @@
   </div>
 
   <script>
+    let countdown = 10;
+    let isFetching = false;
+
+    function updateCountdownNotice() {
+      const refreshNotice = document.getElementById("refreshNotice");
+      if (refreshNotice && !isFetching) {
+        refreshNotice.innerText = `Next refresh in ${countdown}s`;
+      }
+    }
+
     async function fetchData(isManual = false) {
+      if (isFetching) return;
+      isFetching = true;
       const refreshBtn = document.getElementById("refreshBtn");
       const refreshNotice = document.getElementById("refreshNotice");
       if (isManual && refreshBtn) {
@@ -258,7 +270,7 @@
         refreshBtn.innerText = "⏳ Refreshing...";
       }
       if (refreshNotice) {
-        refreshNotice.innerText = "Loading latest calls... Please wait";
+        refreshNotice.innerText = "Refreshing...";
       }
 
       const slowTimer = setTimeout(() => {
@@ -303,13 +315,13 @@
         }
       } finally {
         clearTimeout(slowTimer);
+        isFetching = false;
+        countdown = 10;
         if (refreshBtn) {
           refreshBtn.disabled = false;
           refreshBtn.innerText = "🔄 Refresh";
         }
-        if (refreshNotice && refreshNotice.innerText.includes("Loading") || refreshNotice?.innerText.includes("Waking")) {
-          refreshNotice.innerText = "Auto-refreshes every 10s";
-        }
+        updateCountdownNotice();
       }
     }
 
@@ -376,9 +388,17 @@
       document.getElementById("detailModal").classList.remove("open");
     }
 
-    // Initial fetch and auto-refresh every 10 seconds
+    // Initial fetch and 1-second live countdown (pauses when tab is hidden)
     fetchData();
-    setInterval(fetchData, 10000);
+    setInterval(() => {
+      if (document.hidden || isFetching) return;
+      countdown -= 1;
+      if (countdown <= 0) {
+        fetchData(false);
+      } else {
+        updateCountdownNotice();
+      }
+    }, 1000);
   </script>
 </body>
 </html>
