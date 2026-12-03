@@ -5,6 +5,7 @@ Handles speech recognition, LLM reasoning with tool calling (lead qualification 
 speech synthesis, latency metrics collection, and saves call transcripts into the CRM.
 """
 
+import asyncio
 import json
 import time
 import logging
@@ -87,9 +88,11 @@ class VoiceLeadAgent(Agent):
         self.score = 0
         self.lead_label = "unknown"
         self.call_finished = False
+        self._record_saved = False
+        self._on_finish_save = None
 
     @llm.function_tool(description="Save customer lead qualification details.")
-    def save_lead_details(
+    async def save_lead_details(
         self,
         name: str = "",
         company: str = "",
@@ -110,7 +113,7 @@ class VoiceLeadAgent(Agent):
         return "saved"
 
     @llm.function_tool(description="Finalize the qualification call with summary and scoring.")
-    def finish_call(self, summary: str, score: int = 0, label: str = "warm") -> str:
+    async def finish_call(self, summary: str, score: int = 0, label: str = "warm") -> str:
         """Records call summary, lead score, and marks the call as completed."""
         self.summary = summary
 
@@ -127,6 +130,8 @@ class VoiceLeadAgent(Agent):
         self.call_finished = True
 
         logger.info(f"Call finished tool executed: score={self.score}, label={self.lead_label}")
+        if self._on_finish_save:
+            asyncio.create_task(self._on_finish_save())
         return "done"
 
 
@@ -179,11 +184,16 @@ def build_speech_pipeline(lang_code: str):
 
 async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_time: float, latencies: dict):
     """Formats transcript and performance metrics, then posts to CRM or SQLite."""
+    if agent._record_saved:
+        return
+    agent._record_saved = True
+
     duration = int(time.time() - start_time)
 
     # Build clean text transcript
     transcript_lines = []
-    for msg in session.history.messages:
+    history_msgs = session.history.messages() if callable(getattr(session.history, "messages", None)) else session.history.messages
+    for msg in history_msgs:
         if msg.role in ("user", "assistant") and msg.text_content:
             speaker = "User" if msg.role == "user" else "Asha"
             transcript_lines.append(f"{speaker}: {msg.text_content.strip()}")
@@ -283,7 +293,8 @@ async def entrypoint(ctx: JobContext):
             elif m.type == "tts" and hasattr(m, "ttfb") and m.ttfb is not None:
                 latencies["tts"].append(m.ttfb)
 
-    # Register shutdown callback to save data when room closes
+    # Save immediately when finish_call runs, or on room shutdown as fallback
+    agent._on_finish_save = lambda: save_call_record(agent, session, start_time, latencies)
     ctx.add_shutdown_callback(lambda: save_call_record(agent, session, start_time, latencies))
 
     # Start audio session and speak opening greeting

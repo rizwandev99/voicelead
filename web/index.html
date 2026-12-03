@@ -498,6 +498,7 @@
             stopSmoothProgress();
             const audioElement = track.attach();
             document.body.appendChild(audioElement);
+            startBtn.innerText = "📞 Connected";
             setConnectionProgress(100, "Connected! Ready to talk", 3, true);
             updateStatus("Call connected – Asha is listening", "connected");
             appendTranscript("Asha (PumpCo)", "Joined the call.");
