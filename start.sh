@@ -4,6 +4,9 @@ set -e
 # Ensure pip --user binaries (like uvicorn) are on PATH in non-interactive shells
 export PATH="$HOME/.local/bin:$PATH"
 
+# Pull latest changes from GitHub on startup
+git pull origin main --ff-only 2>/dev/null || true
+
 # Stop any previous instances cleanly so port 8000 never conflicts on restart
 pkill -f "agent.py start" 2>/dev/null || true
 pkill -f "uvicorn server:app" 2>/dev/null || true

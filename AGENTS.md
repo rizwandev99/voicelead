@@ -1,12 +1,12 @@
 # Agent Rules & Workflow (`evolvworks` / VoiceLead)
 
-## 1. Local-First Development & Explicit Sync Rule (Mandatory)
+## 1. Local-First & AI Auto-Sync Rule (Mandatory)
 - **Your local machine (`c:\Users\rizwan\Desktop\evolvworks`) is always the primary source of truth.**
-- **Always follow this exact order for every code change:**
+- **After every task completed by the AI, the AI must automatically:**
   1. Edit and test files **locally** on the user's computer first.
-  2. Explicitly `git add` and `git commit` locally, then `git push origin main` to **GitHub** (`rizwandev99/voicelead`).
-  3. Sync **GitHub Codespaces** (or any cloud host) by pulling from GitHub (`git pull origin main`).
-- **No Automated Sync Scripts:** Do **not** use background file-watcher or auto-commit scripts; all commits and pushes must be explicit after changes are reviewed/tested locally.
+  2. Run `git add`, `git commit` (with a clear task-specific message), and `git push origin main` to **GitHub** (`rizwandev99/voicelead`) right away—without asking the user.
+  3. Sync **GitHub Codespaces** (by pulling `git pull origin main` if a Codespace is active, and `start.sh` also pulls automatically on Codespace boot).
+- **No Background Watcher Scripts:** Do **not** create or run background file-watcher scripts. The AI handles committing, pushing, and syncing directly at the end of every task.
 - **Never** make permanent code edits only inside Codespaces or the cloud without syncing them back to the local repository.
 
 ## 2. Communication Style
