@@ -290,9 +290,14 @@
         if (callsRes.ok) {
           const calls = await callsRes.json();
           renderCallsTable(calls);
+        } else {
+          document.getElementById("callsTableBody").innerHTML =
+            `<tr><td colspan="8" style="text-align:center; color:#f87171;">Could not load call records (HTTP ${callsRes.status}). Click Refresh to retry.</td></tr>`;
         }
       } catch (err) {
         console.error("Failed to load dashboard data:", err);
+        document.getElementById("callsTableBody").innerHTML =
+          `<tr><td colspan="8" style="text-align:center; color:#f87171;">Could not load call records. Click Refresh to retry.</td></tr>`;
         if (refreshNotice) {
           refreshNotice.innerText = "Could not load data – retrying shortly";
         }

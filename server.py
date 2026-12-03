@@ -95,8 +95,8 @@ def get_index():
 
 
 @app.get("/dashboard")
-def get_dashboard(user: str = Depends(verify_dashboard_auth)):
-    """Serves the protected marketing analytics dashboard."""
+def get_dashboard():
+    """Serves the marketing analytics dashboard (open for demo access)."""
     return FileResponse("web/dashboard.html")
 
 
@@ -164,13 +164,13 @@ async def save_call_endpoint(payload: SaveCallRequest, x_api_key: Optional[str] 
 
 
 @app.get("/api/calls")
-def list_calls_endpoint(limit: int = 50, user: str = Depends(verify_dashboard_auth)):
+def list_calls_endpoint(limit: int = 50):
     """Lists recent calls with lead qualifications for the dashboard."""
     return db.list_calls(limit=limit)
 
 
 @app.get("/api/calls/{call_id}")
-def get_call_endpoint(call_id: int, user: str = Depends(verify_dashboard_auth)):
+def get_call_endpoint(call_id: int):
     """Fetches details and full transcript for a specific call."""
     record = db.get_call(call_id)
     if not record:
@@ -179,6 +179,6 @@ def get_call_endpoint(call_id: int, user: str = Depends(verify_dashboard_auth)):
 
 
 @app.get("/api/stats")
-def get_stats_endpoint(user: str = Depends(verify_dashboard_auth)):
+def get_stats_endpoint():
     """Provides high-level dashboard metrics, lead breakdown, and latency statistics."""
     return db.get_stats()
