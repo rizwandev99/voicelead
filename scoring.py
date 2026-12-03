@@ -32,11 +32,18 @@ def score_lead(
     """
     score = 0
 
-    # 1. Timeline scoring
+    # 1. Timeline scoring (English + Hindi/Hinglish)
     t_str = str(timeline or "").lower()
-    if any(k in t_str for k in ["immediate", "urgent", "1 month", "one month", "asap", "this week", "within a month"]):
+    if any(k in t_str for k in [
+        "immediate", "urgent", "1 month", "one month", "asap", "this week", "within a month",
+        "आज", "तत्काल", "तुरंत", "अभी", "इसी हफ्ते", "1 महीन", "एक महीन",
+        "turant", "tatkal", "aaj", "abhi",
+    ]):
         score += 40
-    elif any(k in t_str for k in ["2 month", "3 month", "two month", "three month", "few months", "within 3 months"]):
+    elif any(k in t_str for k in [
+        "2 month", "3 month", "two month", "three month", "few months", "within 3 months",
+        "2 महीन", "3 महीन", "दो महीन", "तीन महीन", "कुछ महीन",
+    ]):
         score += 25
     elif t_str.strip():
         score += 5

@@ -12,6 +12,7 @@ import logging
 import httpx
 from typing import Optional, Dict, Any, List
 from livekit.agents import JobContext, JobExecutorType, WorkerOptions, cli, llm
+from livekit.agents.metrics import STTMetrics, LLMMetrics, TTSMetrics
 from livekit.agents.voice import AgentSession, Agent
 from livekit.api import LiveKitAPI, DeleteRoomRequest
 from livekit.plugins import silero, deepgram, google, sarvam
@@ -119,7 +120,7 @@ class VoiceLeadAgent(Agent):
         """Records call summary, lead score, and marks the call as completed."""
         self.summary = summary
 
-        # Calculate score using deterministic logic if not set
+        # Always use deterministic PRD scoring logic as the single source of truth
         computed_score, computed_label = score_lead(
             timeline=self.lead_data.get("timeline"),
             quantity=self.lead_data.get("quantity"),
@@ -127,8 +128,8 @@ class VoiceLeadAgent(Agent):
             company=self.lead_data.get("company"),
             asked_callback=True,
         )
-        self.score = score if score > 0 else computed_score
-        self.lead_label = label if label in ("hot", "warm", "cold") else computed_label
+        self.score = computed_score
+        self.lead_label = computed_label
         self.call_finished = True
 
         logger.info(f"Call finished tool executed: score={self.score}, label={self.lead_label}")
@@ -309,13 +310,12 @@ async def entrypoint(ctx: JobContext):
     @session.on("metrics_collected")
     def on_metrics(ev):
         m = ev.metrics
-        if hasattr(m, "type"):
-            if m.type == "stt" and hasattr(m, "duration"):
-                latencies["stt"].append(m.duration)
-            elif m.type == "llm" and hasattr(m, "ttft") and m.ttft is not None:
-                latencies["llm"].append(m.ttft)
-            elif m.type == "tts" and hasattr(m, "ttfb") and m.ttfb is not None:
-                latencies["tts"].append(m.ttfb)
+        if isinstance(m, STTMetrics):
+            latencies["stt"].append(m.duration)
+        elif isinstance(m, LLMMetrics) and m.ttft is not None:
+            latencies["llm"].append(m.ttft)
+        elif isinstance(m, TTSMetrics) and m.ttfb is not None:
+            latencies["tts"].append(m.ttfb)
 
     # Save immediately when finish_call runs, or on room shutdown as fallback
     agent._session = session
