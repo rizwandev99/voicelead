@@ -63,7 +63,7 @@ Flow:
 
 Tool Calling:
 - Call `save_lead_details` as soon as the caller provides details.
-- Call `finish_call` at the conclusion of the conversation with a summary, score, and label.
+- Call `finish_call` ONLY at the very end of the conversation after confirming all key requirements and preferred callback time, right as you say thanks and goodbye.
 
 Safety:
 - Never guarantee specific pricing or unauthorized discounts.
@@ -91,6 +91,7 @@ class VoiceLeadAgent(Agent):
         self.call_finished = False
         self._record_saved = False
         self._on_finish_save = None
+        self._session = None
 
     @llm.function_tool(description="Save customer lead qualification details.")
     async def save_lead_details(
@@ -134,13 +135,21 @@ class VoiceLeadAgent(Agent):
         if self._on_finish_save:
             asyncio.create_task(self._on_finish_save())
         if config.LIVEKIT_URL and config.LIVEKIT_API_KEY and config.LIVEKIT_API_SECRET:
-            asyncio.create_task(close_room_gracefully(self.room_name))
+            asyncio.create_task(close_room_gracefully(self.room_name, self._session))
         return "done"
 
 
-async def close_room_gracefully(room_name: str, delay_seconds: float = 5.0):
-    """Waits for the final goodbye audio to finish, then closes the LiveKit room."""
-    await asyncio.sleep(delay_seconds)
+async def close_room_gracefully(room_name: str, session: Optional[AgentSession] = None):
+    """Waits until Asha's full goodbye speech finishes playing, then closes the LiveKit room."""
+    # Allow the post-tool goodbye response to start queuing on the session
+    await asyncio.sleep(0.5)
+    if session is not None:
+        try:
+            await asyncio.wait_for(session.wait_for_idle(), timeout=20.0)
+        except Exception as e:
+            logger.debug(f"wait_for_idle ended for {room_name}: {e}")
+    # Short natural pause after the final word finishes playing
+    await asyncio.sleep(1.5)
     try:
         api = LiveKitAPI(config.LIVEKIT_URL, config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET)
         await api.room.delete_room(DeleteRoomRequest(room=room_name))
@@ -309,6 +318,7 @@ async def entrypoint(ctx: JobContext):
                 latencies["tts"].append(m.ttfb)
 
     # Save immediately when finish_call runs, or on room shutdown as fallback
+    agent._session = session
     agent._on_finish_save = lambda: save_call_record(agent, session, start_time, latencies)
     ctx.add_shutdown_callback(lambda: save_call_record(agent, session, start_time, latencies))
 
