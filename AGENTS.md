@@ -2,7 +2,7 @@
 
 ## 1. Confirm First & Share Best-Practice Options (Mandatory)
 - **Always confirm with the user before starting any task or making code changes**—wait for the user's approval first.
-- Before implementing anything, present **clear suggestions and options** based on **up-to-date, current-year (2026+) industry standards, latest stable tools/libraries, and modern best practices** (avoiding outdated or deprecated approaches), including pros/cons and a clear recommendation so the user can choose the best approach.
+- Before implementing anything, present **clear suggestions and options** based on **up-to-date, current-year industry standards, latest stable tools/libraries, and modern best practices** (avoiding outdated or deprecated approaches), including pros/cons and a clear recommendation so the user can choose the best approach.
 
 ## 2. Local-First & AI Auto-Sync Rule (Mandatory)
 - **Your local machine (`c:\Users\rizwan\Desktop\evolvworks`) is always the primary source of truth.**
