@@ -13,6 +13,7 @@ import httpx
 from typing import Optional, Dict, Any, List
 from livekit.agents import JobContext, JobExecutorType, WorkerOptions, cli, llm
 from livekit.agents.voice import AgentSession, Agent
+from livekit.api import LiveKitAPI, DeleteRoomRequest
 from livekit.plugins import silero, deepgram, google, sarvam
 
 import config
@@ -132,7 +133,21 @@ class VoiceLeadAgent(Agent):
         logger.info(f"Call finished tool executed: score={self.score}, label={self.lead_label}")
         if self._on_finish_save:
             asyncio.create_task(self._on_finish_save())
+        if config.LIVEKIT_URL and config.LIVEKIT_API_KEY and config.LIVEKIT_API_SECRET:
+            asyncio.create_task(close_room_gracefully(self.room_name))
         return "done"
+
+
+async def close_room_gracefully(room_name: str, delay_seconds: float = 5.0):
+    """Waits for the final goodbye audio to finish, then closes the LiveKit room."""
+    await asyncio.sleep(delay_seconds)
+    try:
+        api = LiveKitAPI(config.LIVEKIT_URL, config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET)
+        await api.room.delete_room(DeleteRoomRequest(room=room_name))
+        await api.aclose()
+        logger.info(f"Auto-closed LiveKit room after goodbye: {room_name}")
+    except Exception as e:
+        logger.warning(f"Could not auto-close room {room_name}: {e}")
 
 
 _cached_vad = None
