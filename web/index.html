@@ -453,6 +453,7 @@
 
     async function startCall() {
       const lang = languageSelect.value;
+      let agentJoined = false;
       startBtn.disabled = true;
       startBtn.innerText = "⏳ Connecting...";
       languageSelect.disabled = true;
@@ -495,6 +496,7 @@
         // Play incoming audio from the agent
         room.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {
           if (track.kind === LivekitClient.Track.Kind.Audio) {
+            agentJoined = true;
             stopSmoothProgress();
             const audioElement = track.attach();
             document.body.appendChild(audioElement);
@@ -527,14 +529,18 @@
         });
 
         await room.connect(data.url, data.token);
-        setConnectionProgress(70, "Step 3/4: Enabling microphone...", 2);
+        if (!agentJoined) {
+          setConnectionProgress(70, "Step 3/4: Enabling microphone...", 2);
+        }
         await room.localParticipant.setMicrophoneEnabled(true);
 
-        setConnectionProgress(85, "Step 4/4: Waiting for Asha (AI) to join...", 3);
-        startSmoothProgress(97);
-        updateStatus("Connected! Waiting for Asha (AI) to join... Please hold on", "connecting");
+        if (!agentJoined) {
+          setConnectionProgress(85, "Step 4/4: Waiting for Asha (AI) to join...", 3);
+          startSmoothProgress(97);
+          updateStatus("Connected! Waiting for Asha (AI) to join... Please hold on", "connecting");
+        }
         endBtn.disabled = false;
-        appendTranscript("System", `Connected to room ${data.room}. Please wait a few seconds while Asha joins...`);
+        appendTranscript("System", `Connected to room ${data.room}.`);
 
       } catch (err) {
         clearTimeout(wakeTimer);
