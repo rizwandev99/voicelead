@@ -18,6 +18,8 @@ from livekit.api import LiveKitAPI, DeleteRoomRequest
 from livekit.plugins import deepgram, google, sarvam
 
 import config
+if config.ENABLE_VAD:
+    from livekit.plugins import silero
 from scoring import score_lead
 import db
 
@@ -202,7 +204,6 @@ def build_speech_pipeline(lang_code: str):
     )
     if config.ENABLE_VAD:
         if _cached_vad is None:
-            from livekit.plugins import silero
             _cached_vad = silero.VAD.load()
         vad_instance = _cached_vad
     else:
