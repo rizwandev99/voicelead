@@ -28,6 +28,15 @@ This document is the **persistent memory** for **VoiceLead** (PumpCo Industrial 
 
 ---
 
+## 2b. Accounts & Service Map (Non-Secret Reference)
+* **GitHub:** Account `rizwandev99` → Repo `https://github.com/rizwandev99/voicelead` (`main` branch).
+* **Railway:** Account `Qwerty Man` (`qwertymanx025@gmail.com` / workspace `Qwerty Man's Projects`, 30-day `$5.00` Limited Trial) → Project `friendly-tranquility` (`84a138ba-7a2b-4c87-96a2-64d4f79cf840`) → Service `voicelead` (`c6524254-f6c3-48f8-9a37-0650a71387ee`) → URL `https://voicelead-production.up.railway.app`. *(Note: separate from the `rizwandev99` Railway workspace whose trial had expired.)*
+* **Neon Postgres:** Personal Neon org (`org-summer-heart-43317630`) → Project `evolvworks` (`dry-snow-30836580`, AWS US East 2 Ohio). *(Note: use this personal org, not the `NEON × Vercel` org.)*
+* **LiveKit Cloud:** `wss://voicelead-4sg0n96y.livekit.cloud` (dispatches agent `voicelead-agent`).
+* **Render (Legacy):** Service `voicelead` (`srv-dc6o8t7lk1mc73fdp0gg`, `https://voicelead.onrender.com`) — only suitable for `server.py` alone due to 512 MB RAM cap.
+
+---
+
 ## 3. Important Fixes & Lessons Learned (Do Not Regress!)
 1. **Neon Postgres Dual-Mode (`db.py`):**
    * Supports both Neon Postgres (`psycopg2-binary`, `RealDictCursor`, `%s`, `SERIAL`, `RETURNING id`) and local SQLite (`voicelead.db`, `?`, `AUTOINCREMENT`).
