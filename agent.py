@@ -282,6 +282,7 @@ async def entrypoint(ctx: JobContext):
     """Main worker entrypoint executed when an agent job is dispatched."""
     logger.info(f"VoiceLead agent job started in room: {ctx.room.name}")
     await ctx.connect()
+    await ctx.wait_for_participant()
 
     # Parse metadata passed during dispatch
     meta = {}
