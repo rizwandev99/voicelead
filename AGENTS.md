@@ -16,7 +16,8 @@
 ## 3. Communication Style
 - Always reply in **simple, plain English** (clear, direct, and beginner-friendly).
 
-## 4. Project Architecture Quick Reference
+## 4. Session Memory & Project Architecture (`STATUS.md`)
+- **Read `STATUS.md` First:** At the start of every new session, read `STATUS.md` to get full context on past fixes, live URLs, and non-secret accounts (`GitHub: rizwandev99`, `Railway: Qwerty Man / qwertymanx025@gmail.com`, `Neon: evolvworks`).
 - **Web Server & CRM API:** `server.py` (FastAPI, serves `/` and `/dashboard`)
 - **Voice AI Worker:** `agent.py` (LiveKit Agents + Silero VAD + Deepgram/Sarvam + Gemini)
 - **Database:** `db.py` (Neon PostgreSQL when `DATABASE_URL` is set; local SQLite `voicelead.db` fallback)
