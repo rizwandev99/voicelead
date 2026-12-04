@@ -138,14 +138,17 @@ python make_call.py +91XXXXXXXXXX hi
 ```
 *(If `SIP_OUTBOUND_TRUNK_ID` is not set, a friendly configuration notice is displayed without crashing).*
 
-### Inbound Calling Setup
-1. Configure a SIP trunk with Twilio, Telnyx, or Exotel.
-2. Register the trunk using LiveKit CLI:
+### Vobiz SIP Setup (India `+91` / Per-Second Billing)
+1. Create an account on [Vobiz](https://vobiz.ai), create an outbound trunk & credential list, and note your SIP domain (`<trunk_id>.sip.vobiz.ai`), username, password, and `+91` number.
+2. Add `VOBIZ_PHONE_NUMBER`, `VOBIZ_SIP_DOMAIN`, `VOBIZ_SIP_USERNAME`, and `VOBIZ_SIP_PASSWORD` to `.env`.
+3. Provision LiveKit Cloud SIP trunks using the built-in Python script (no `lk` CLI needed):
    ```bash
-   lk sip trunk create phone/inbound_trunk.json
-   lk sip dispatch-rule create phone/dispatch_rule.json
+   python phone/setup_vobiz.py
    ```
-3. When customers call your number, LiveKit dispatches `voicelead-agent` automatically.
+   *(Or use `--outbound-only` to test outbound calls first with Vobiz trial credits before completing Indian KYC for inbound).*
+4. Copy the printed `SIP_OUTBOUND_TRUNK_ID` into `.env`.
+5. In the **Vobiz Console**, set your inbound SIP destination to your LiveKit SIP hostname **without** `sip:` (for example, `voicelead-4sg0n96y.sip.livekit.cloud`).
+6. When customers call your `+91` number, LiveKit dispatches `voicelead-agent` automatically.
 
 > **Notice:** Telephony requires a paid SIP provider. Test only on verified personal numbers in adherence to TRAI and local regulations.
 

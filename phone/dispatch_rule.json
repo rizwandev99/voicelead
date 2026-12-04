@@ -1,5 +1,5 @@
 {
-  "name": "PumpCo Inbound Dispatch Rule",
+  "name": "PumpCo Vobiz Inbound Dispatch Rule",
   "rule": {
     "dispatchRuleIndividual": {
       "roomPrefix": "phone-inbound-"
@@ -8,6 +8,12 @@
   "trunkIds": [
     "ST_YOUR_INBOUND_TRUNK_ID"
   ],
-  "agentName": "voicelead-agent",
-  "metadata": "{\"language\":\"hi\",\"channel\":\"phone\"}"
+  "roomConfig": {
+    "agents": [
+      {
+        "agentName": "voicelead-agent",
+        "metadata": "{\"language\":\"hi\",\"channel\":\"phone\"}"
+      }
+    ]
+  }
 }

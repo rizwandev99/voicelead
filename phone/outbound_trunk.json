@@ -1,10 +1,10 @@
 {
-  "name": "PumpCo Outbound Trunk",
-  "address": "sip.twilio.com",
+  "name": "PumpCo Vobiz Outbound Trunk",
+  "address": "YOUR_TRUNK_ID.sip.vobiz.ai",
   "transport": "SIP_TRANSPORT_AUTO",
   "numbers": [
     "+91XXXXXXXXXX"
   ],
-  "auth_username": "YOUR_SIP_USERNAME",
-  "auth_password": "YOUR_SIP_PASSWORD"
+  "auth_username": "YOUR_VOBIZ_SIP_USERNAME",
+  "auth_password": "YOUR_VOBIZ_SIP_PASSWORD"
 }

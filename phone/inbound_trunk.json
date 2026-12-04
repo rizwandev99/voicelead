@@ -1,10 +1,9 @@
 {
-  "name": "PumpCo Inbound Trunk",
+  "name": "PumpCo Vobiz Inbound Trunk",
   "numbers": [
     "+91XXXXXXXXXX"
   ],
   "allowed_addresses": [
-    "54.172.60.0/30",
-    "54.244.51.0/30"
+    "0.0.0.0/0"
   ]
 }
