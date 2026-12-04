@@ -32,6 +32,7 @@ DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "admin123")
 DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "en")
 CRM_WEBHOOK_URL = os.getenv("CRM_WEBHOOK_URL", "")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
+ENABLE_VAD = os.getenv("ENABLE_VAD", "true").lower() in ("1", "true", "yes")
 
 # Phone / SIP settings
 SIP_OUTBOUND_TRUNK_ID = os.getenv("SIP_OUTBOUND_TRUNK_ID", "")

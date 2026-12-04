@@ -15,7 +15,7 @@ from livekit.agents import JobContext, JobExecutorType, WorkerOptions, cli, llm
 from livekit.agents.metrics import STTMetrics, LLMMetrics, TTSMetrics
 from livekit.agents.voice import AgentSession, Agent
 from livekit.api import LiveKitAPI, DeleteRoomRequest
-from livekit.plugins import silero, deepgram, google, sarvam
+from livekit.plugins import deepgram, google, sarvam
 
 import config
 from scoring import score_lead
@@ -200,9 +200,13 @@ def build_speech_pipeline(lang_code: str):
         api_key=config.GOOGLE_API_KEY,
         http_options=types.HttpOptions(api_version="v1beta"),
     )
-    if _cached_vad is None:
-        _cached_vad = silero.VAD.load()
-    vad_instance = _cached_vad
+    if config.ENABLE_VAD:
+        if _cached_vad is None:
+            from livekit.plugins import silero
+            _cached_vad = silero.VAD.load()
+        vad_instance = _cached_vad
+    else:
+        vad_instance = None
 
     return stt_instance, tts_instance, llm_instance, vad_instance, lang_cfg["greeting"]
 
@@ -296,13 +300,18 @@ async def entrypoint(ctx: JobContext):
 
     agent = VoiceLeadAgent(room_name=ctx.room.name, language=language, channel=channel, phone=phone)
 
-    session = AgentSession(
-        stt=stt_inst,
-        tts=tts_inst,
-        llm=llm_inst,
-        vad=vad_inst,
-        allow_interruptions=True,
-    )
+    session_kwargs = {
+        "stt": stt_inst,
+        "tts": tts_inst,
+        "llm": llm_inst,
+        "allow_interruptions": True,
+    }
+    if vad_inst is not None:
+        session_kwargs["vad"] = vad_inst
+    else:
+        session_kwargs["turn_detection"] = "stt"
+
+    session = AgentSession(**session_kwargs)
 
     latencies = {"stt": [], "llm": [], "tts": []}
     start_time = time.time()

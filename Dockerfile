@@ -36,5 +36,5 @@ ENV MALLOC_ARENA_MAX=2 \
 # Expose default port for FastAPI backend
 EXPOSE 8000
 
-# Default command runs the FastAPI server (uses $PORT if set, else 8000)
-CMD ["sh", "-c", "exec uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# Run both the background voice worker and FastAPI web server
+CMD ["sh", "-c", "python agent.py start & exec uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}"]
