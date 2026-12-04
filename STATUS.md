@@ -1,70 +1,64 @@
-# Project Status & Build Tracker: VoiceLead
+# Project Status & Memory: VoiceLead (`evolvworks`)
 
-This document logs the current status, architecture, and step-by-step progress of the **VoiceLead** project according to `PRD.md`. It is continuously updated at every phase and committed to Git.
-
----
-
-## Current Overall Status
-* **Active Phase:** ALL PHASES COMPLETE (10 / 10)
-* **Last Completed Phase:** Phase 10 (Docker, Documentation & Interview Notes)
-* **Last Updated:** 2026-11-22
-* **Git Repository:** Initialized & Version Controlled (`master`)
-* **Environment Configuration:** Configured in `.env` (gitignored), template in `.env.example`
+This document is the **persistent memory** for **VoiceLead** (PumpCo Industrial Equipment AI Voice Agent). Any AI assistant or developer opening this repository should read this alongside [`AGENTS.md`](AGENTS.md) to immediately understand the current live state, architecture, past fixes, and rules.
 
 ---
 
-## Credentials & Service Checklist
-- [x] LiveKit Cloud Project & Keys
-- [x] Google Gemini API Key (Gemini 2.5 Flash via v1beta function calling)
-- [x] Deepgram API Key (STT Nova-3 & TTS Aura)
-- [x] Sarvam AI API Key (Hindi STT Saaras & TTS Bulbul)
-- [x] CRM Internal API Key (generated and configured)
-- [x] Dashboard Password (set to `admin123`)
+## 1. Current Overall Status (Last Updated: 2026-12-04)
+* **Build Status:** ALL PHASES COMPLETE (10 / 10) + Production Hardened
+* **GitHub Repository:** `https://github.com/rizwandev99/voicelead` (branch `main`, synced from local `c:\Users\rizwan\Desktop\evolvworks`)
+* **Database:** **Neon PostgreSQL** (`DATABASE_URL` in `.env` and Railway Variables), with automatic local SQLite (`voicelead.db`) fallback when `DATABASE_URL` is unset
+* **Primary Live Host (Railway):**
+  * **App URL:** `https://voicelead-production.up.railway.app/`
+  * **Dashboard URL (Open / No Login):** `https://voicelead-production.up.railway.app/dashboard`
+  * **Current State:** **Paused (`Service offline`)** to preserve the 30-day / `$5.00` trial (`$4.99` left). All env vars and domain remain intact—click **Deploy / Redeploy** in Railway (`friendly-tranquility` -> `voicelead`) to bring it online in ~1 minute.
+* **Backup Cloud Dev Host (GitHub Codespaces):**
+  * Configured via `.devcontainer/devcontainer.json` + `start.sh` (`postStartCommand` pulls `origin/main` and starts both `agent.py` and `server.py` on port `8000`).
+  * *Note:* Codespaces sleeps after inactivity and only wakes when opening the Codespace editor URL first (not ideal for cold recruiter clicks; Railway is used for 1-click demos).
 
 ---
 
-## Phase-by-Phase Roadmap & Verification Results
+## 2. Key Architecture & Credentials Checklist
+* **Web Server & CRM API (`server.py`):** FastAPI serving `/`, `/dashboard`, `/api/token`, `/api/calls`, `/api/stats`, `/health`.
+  * Dashboard & read endpoints (`/dashboard`, `/api/calls`, `/api/stats`) are intentionally **open (no auth)** for frictionless recruiter demos.
+  * Write endpoint (`POST /api/calls`) remains secured with `X-API-Key`.
+* **Voice AI Worker (`agent.py`):** LiveKit Agents (`1.9.0`), Silero VAD (optional via `ENABLE_VAD=true/false`), Deepgram Nova-3 + Aura (English), Sarvam Saaras v4 + Bulbul v3 (Hindi/Hinglish), Google Gemini 2.5 Flash (`v1beta`).
+* **Single-Container Deployment (`Dockerfile`):** Runs `python agent.py start & exec uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}` with `MALLOC_ARENA_MAX=2` and `OMP_NUM_THREADS=1`.
+* **Rules (`AGENTS.md`):** Confirm first + share current-year best-practice options before editing; local-first edits; AI auto-commits/pushes to GitHub after every approved task; reply in simple, plain English.
+
+---
+
+## 3. Important Fixes & Lessons Learned (Do Not Regress!)
+1. **Neon Postgres Dual-Mode (`db.py`):**
+   * Supports both Neon Postgres (`psycopg2-binary`, `RealDictCursor`, `%s`, `SERIAL`, `RETURNING id`) and local SQLite (`voicelead.db`, `?`, `AUTOINCREMENT`).
+   * `db_path` defaults to `None` (resolved at call time via `db_path or DB_PATH`) so tests can safely override `db.DB_PATH`.
+2. **Test Isolation (`tests/test_agent.py`):**
+   * `isolated_test_db` (`autouse=True`) forces `DATABASE_URL=""` and a `tmp_path` SQLite DB so `pytest` **never** inserts dummy `Vikram Singh` rows into live Neon Postgres.
+3. **`livekit-agents` 1.9.0 Compatibility (`agent.py`):**
+   * `@llm.function_tool` methods (`save_lead_details`, `finish_call`) **must be `async def`** (sync `def` raises `TypeError: object str can't be used in 'await' expression`).
+   * `session.history.messages()` is a **method**, not a list attribute.
+   * `on_metrics()` must check `isinstance(m, STTMetrics | LLMMetrics | TTSMetrics)` (in 1.9.0 `m.type` is `'stt_metrics'`, `'llm_metrics'`, `'tts_metrics'`, not `'stt'`/`'llm'`/`'tts'`).
+   * `from livekit.plugins import silero` **must run on the main thread** at module top-level (importing inside a worker thread raises `RuntimeError: Plugins must be registered on the main thread`).
+   * `WorkerOptions` uses `job_executor_type=JobExecutorType.THREAD`, `num_idle_processes=0`, `load_threshold=float("inf")`, and caches `silero.VAD.load()`.
+4. **Immediate Save & Graceful Auto-Hangup (`agent.py`):**
+   * Calls save immediately inside `finish_call()` (with `_record_saved` guard to avoid duplicate saves on shutdown).
+   * `close_room_gracefully()` waits for `session.wait_for_idle()` (plus 1.5s natural pause) before deleting the LiveKit room, so Asha never cuts off mid-goodbye.
+5. **Deterministic Bilingual Lead Scoring (`scoring.py`):**
+   * `finish_call()` always uses `score_lead()` (0–100) as the single source of truth instead of letting the LLM pass a 1–10 guess.
+   * `score_lead()` includes Hindi/Hinglish urgency keywords (`"आज"`, `"तत्काल"`, `"तुरंत"`, `"अभी"`, `"turant"`, `"tatkal"`, etc.).
+6. **Frontend UX (`web/index.html`, `web/dashboard.html`):**
+   * `web/index.html` shows a 4-step connection progress bar (`0% -> 100%`) with an `agentJoined` guard so mic setup never overwrites `100%` back to `97%`.
+   * `web/dashboard.html` shows a live 10s countdown (`Next refresh in 10s`), pauses polling when `document.hidden`, and shows clear loading/error states.
+7. **Hosting Reality Check (Why Railway Was Chosen):**
+   * **Render Free (512 MB RAM):** Verified OOM crashes when running `agent.py` + `server.py` together, even with `ENABLE_VAD=false`.
+   * **Hugging Face Spaces / Koyeb / Northflank / WSO2 Choreo / ClawCloud:** Either require billing/card, cap at 512 MB, restrict new orgs, or had DNS/Cloudflare blocks.
+   * **Railway (30-day / $5 trial, ~710 MB peak RAM):** Verified working end-to-end for both **English (Deepgram)** and **Hindi (Sarvam)** with `ENABLE_VAD=true`.
+
+---
+
+## 4. Phase-by-Phase Roadmap & Verification Results
 
 | Phase | Description | Status | Verification Result |
 | :--- | :--- | :--- | :--- |
-| **Phase 1** | Project setup, `.env`, install latest packages, read latest docs | **COMPLETED** | `pip install` succeeded; all library versions and credentials validated. |
-| **Phase 2** | Minimal agent in English (voice in -> voice out, test CLI/console mode) | **COMPLETED** | LiveKit session pipeline wired with Deepgram STT/TTS and Silero VAD. |
-| **Phase 3** | System prompt + 2 tools (`save_lead_details`, `finish_call`) + scoring rules | **COMPLETED** | Verified tool calls executed by Gemini 2.5 Flash with structured arguments. |
-| **Phase 4** | `db.py` (SQLite) + `server.py` CRM API + save call at end | **COMPLETED** | SQLite schema initialized, safe parameterized queries, CRM API endpoints verified. |
-| **Phase 5** | `web/index.html` web call page + `/api/token` + agent dispatch | **COMPLETED** | Web interface ready with LiveKit client, mic handling, and live transcript view. |
-| **Phase 6** | Add Hindi & Hinglish support (Sarvam AI plugin) via `config.py` | **COMPLETED** | Dual language configuration (Sarvam for Hindi, Deepgram for English). |
-| **Phase 7** | Dashboard (`dashboard.html`) + stats + latency averages | **COMPLETED** | 4 stat cards, recent calls table, modal transcript, auto-refresh every 10s. |
-| **Phase 8** | Phone feature: `make_call.py`, `phone/` SIP examples, README phone guide | **COMPLETED** | `make_call.py` with friendly notice when no SIP, plus inbound/outbound JSON templates. |
-| **Phase 9** | Tests (`test_agent.py`), security checklist, logging cleanup | **COMPLETED** | All 9 automated pytest tests passed (scoring, security, API, agent behavior). |
-| **Phase 10** | Dockerfile, docker-compose.yml, README.md, INTERVIEW_NOTES.md | **COMPLETED** | Docker files with unprivileged non-root user, complete README and interview cheat-sheet. |
-
----
-
-## Test Suite Execution Summary
-```
-tests/test_agent.py::test_scoring_urgent_buyer PASSED                    [ 11%]
-tests/test_agent.py::test_scoring_warm_buyer PASSED                      [ 22%]
-tests/test_agent.py::test_scoring_cold_buyer PASSED                      [ 33%]
-tests/test_agent.py::test_scoring_missing_data PASSED                    [ 44%]
-tests/test_agent.py::test_api_health_check PASSED                        [ 55%]
-tests/test_agent.py::test_api_unauthorized_save_call PASSED              [ 66%]
-tests/test_agent.py::test_api_save_and_retrieve_call PASSED              [ 77%]
-tests/test_agent.py::test_agent_tool_calling_lead_details PASSED         [ 88%]
-tests/test_agent.py::test_agent_refuses_offtopic_politely PASSED         [100%]
-======================= 9 passed in 13.32s =======================
-```
-
----
-
-## Next Action Items: Live Demo Deployment (Railway)
-- [ ] **1. Push Repository to GitHub:** Ensure latest code, `Dockerfile`, and requirements are committed to GitHub.
-- [ ] **2. Connect to Railway:**
-  - Create project on Railway directly from the GitHub repo.
-  - Railway will automatically detect and build the `Dockerfile`.
-  - Add environment variables (`LIVEKIT_*`, `GEMINI_*`, `DEEPGRAM_*`, `SARVAM_*`) in Railway Settings.
-- [ ] **3. Verify Live Agent:**
-  - Test public URL on mobile/laptop to confirm voice agent responds smoothly with the local machine off.
-- [ ] **4. Demo Cost Optimization:**
-  - Keep the Railway service **Paused** during downtime ($0 cost).
-  - Click **Unpause** 1 minute before the live interview demo.
-
+| **Phase 1–10** | Core voice agent, tools, scoring, SQLite/Postgres CRM, web UI, dashboard, SIP templates, tests, Docker | **COMPLETED** | All 9/9 `pytest` tests passing (isolated from Neon Postgres). |
+| **Production Deploy** | GitHub repo, Neon Postgres, Codespaces auto-start, Railway live deployment (EN + HI verified) | **COMPLETED** | Verified HTTP 200 on `/`, `/health`, `/dashboard`, and live EN & HI voice sessions on Railway. |
