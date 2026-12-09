@@ -20,6 +20,7 @@ from livekit.api import AccessToken, VideoGrants, LiveKitAPI, CreateAgentDispatc
 
 import config
 import db
+import make_call
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("voicelead-server")
@@ -53,6 +54,11 @@ def verify_dashboard_auth(credentials: HTTPBasicCredentials = Depends(security))
 
 class TokenRequest(BaseModel):
     language: str = Field(default="en", description="Conversation language (en or hi)")
+
+
+class DialRequest(BaseModel):
+    phone: str = Field(..., description="Phone number to dial (e.g. +919926189005 or 10-digit mobile)")
+    language: str = Field(default="hi", description="Conversation language (en or hi)")
 
 
 class LeadDetails(BaseModel):
@@ -133,6 +139,20 @@ async def create_token(body: TokenRequest):
         "room": room_name,
         "language": lang,
     }
+
+
+@app.post("/api/dial")
+async def dial_phone_endpoint(body: DialRequest):
+    """Places an outbound SIP phone call via LiveKit and dispatches Asha."""
+    try:
+        return await make_call.dial_outbound(body.phone, body.language)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e))
+    except Exception as e:
+        logger.error(f"Error placing outbound call: {e}")
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Call failed: {e}")
 
 
 @app.post("/api/calls")
