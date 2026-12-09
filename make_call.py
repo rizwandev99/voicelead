@@ -49,7 +49,17 @@ async def dial_outbound(phone_number: str, language: str = "hi") -> dict:
     api = LiveKitAPI(config.LIVEKIT_URL, config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET)
 
     try:
-        # 1. Initiate SIP call first and wait until the person answers
+        # 1. Dispatch VoiceLead agent first so runner + AI models warm up while the phone rings
+        meta = json.dumps({"language": lang, "channel": "phone", "phone": clean_phone})
+        dispatch_req = CreateAgentDispatchRequest(
+            agent_name=config.AGENT_NAME,
+            room=room_name,
+            metadata=meta,
+        )
+        print("[*] Dispatching VoiceLead agent worker...")
+        await api.agent_dispatch.create_dispatch(dispatch_req)
+
+        # 2. Initiate SIP call and wait until the person answers
         sip_req = CreateSIPParticipantRequest(
             sip_trunk_id=config.SIP_OUTBOUND_TRUNK_ID,
             sip_call_to=clean_phone,
@@ -61,16 +71,6 @@ async def dial_outbound(phone_number: str, language: str = "hi") -> dict:
         print("[*] Dialing SIP participant via trunk... waiting for answer...")
         participant_info = await api.sip.create_sip_participant(sip_req)
         print(f"[+] Call answered! SIP Participant ID: {participant_info.participant_id}")
-
-        # 2. Dispatch VoiceLead agent right after the call is answered so greeting plays to the caller
-        meta = json.dumps({"language": lang, "channel": "phone", "phone": clean_phone})
-        dispatch_req = CreateAgentDispatchRequest(
-            agent_name=config.AGENT_NAME,
-            room=room_name,
-            metadata=meta,
-        )
-        print("[*] Dispatching VoiceLead agent worker...")
-        await api.agent_dispatch.create_dispatch(dispatch_req)
 
         return {
             "status": "answered",

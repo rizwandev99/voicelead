@@ -278,11 +278,34 @@ async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_t
             logger.error(f"Failed to save call to database: {db_err}")
 
 
+async def wait_for_call_active(room, participant, timeout: float = 45.0) -> None:
+    """Waits for a dialing/ringing SIP participant to become active before speaking."""
+    status = participant.attributes.get("sip.callStatus")
+    if status not in ("dialing", "ringing"):
+        return
+
+    answered = asyncio.Event()
+
+    def _on_attr_changed(changed_attrs, p):
+        if p.identity == participant.identity and changed_attrs.get("sip.callStatus") == "active":
+            answered.set()
+
+    room.on("participant_attributes_changed", _on_attr_changed)
+    try:
+        if participant.attributes.get("sip.callStatus") == "active":
+            return
+        logger.info(f"Waiting for SIP participant {participant.identity} to answer (status={status})...")
+        await asyncio.wait_for(answered.wait(), timeout=timeout)
+    except asyncio.TimeoutError:
+        logger.warning(f"Timed out waiting for sip.callStatus=active for {participant.identity}")
+    finally:
+        room.off("participant_attributes_changed", _on_attr_changed)
+
+
 async def entrypoint(ctx: JobContext):
     """Main worker entrypoint executed when an agent job is dispatched."""
     logger.info(f"VoiceLead agent job started in room: {ctx.room.name}")
     await ctx.connect()
-    await ctx.wait_for_participant()
 
     # Parse metadata passed during dispatch
     meta = {}
@@ -298,7 +321,11 @@ async def entrypoint(ctx: JobContext):
 
     logger.info(f"Configuring agent: language={language}, channel={channel}, phone={mask_phone(phone)}")
 
+    # Initialize speech pipeline while phone is ringing so greeting plays instantly on answer
     stt_inst, tts_inst, llm_inst, vad_inst, greeting = build_speech_pipeline(language)
+
+    participant = await ctx.wait_for_participant()
+    await wait_for_call_active(ctx.room, participant)
 
     agent = VoiceLeadAgent(room_name=ctx.room.name, language=language, channel=channel, phone=phone)
 
