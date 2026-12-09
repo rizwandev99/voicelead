@@ -347,6 +347,44 @@
       color: var(--text-muted);
       min-height: 1.1em;
     }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem;
+      background: #0f172a;
+      padding: 0.35rem;
+      border-radius: 0.6rem;
+      border: 1px solid var(--border);
+    }
+
+    .mode-tab {
+      background: transparent;
+      color: var(--text-muted);
+      padding: 0.55rem 0.75rem;
+      border-radius: 0.45rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .mode-tab.active {
+      background: #1e293b;
+      color: #38bdf8;
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    .mode-section {
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+    }
+
+    .mode-section.hidden {
+      display: none;
+    }
   </style>
 </head>
 <body>
@@ -357,29 +395,9 @@
       <div class="brand-subtitle">AI Lead Qualification (Hindi & English)</div>
     </div>
 
-    <div class="agent-avatar-container">
-      <div class="avatar-circle" id="avatar">🎙️</div>
-      <div class="status-badge" id="statusBadge">
-        <span class="spinner" id="statusSpinner"></span>
-        <span class="status-dot" id="statusDot"></span>
-        <span id="statusText">Ready to start</span>
-      </div>
-    </div>
-
-    <div class="progress-panel" id="progressPanel">
-      <div class="progress-header">
-        <span id="progressLabel">Connecting...</span>
-        <span class="progress-percent" id="progressPercent">0%</span>
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill" id="progressFill"></div>
-      </div>
-      <div class="progress-steps">
-        <div class="p-step" id="stepServer">1. Server</div>
-        <div class="p-step" id="stepRoom">2. Room</div>
-        <div class="p-step" id="stepMic">3. Mic</div>
-        <div class="p-step" id="stepAgent">4. Asha AI</div>
-      </div>
+    <div class="mode-tabs" role="tablist">
+      <button class="mode-tab active" id="tabBrowser" onclick="switchMode('browser')">🎙️ Talk in Browser</button>
+      <button class="mode-tab" id="tabPhone" onclick="switchMode('phone')">📱 Call a Phone</button>
     </div>
 
     <div class="form-group">
@@ -390,33 +408,63 @@
       </select>
     </div>
 
-    <div class="btn-group">
-      <button class="btn-start" id="startBtn" onclick="startCall()">
-        📞 Start Call
-      </button>
-      <button class="btn-end" id="endBtn" onclick="endCall()" disabled>
-        ⏹️ End Call
-      </button>
-    </div>
-
-    <div class="dialer-box">
-      <label for="phoneInput" style="margin-bottom: 0;">Call a Phone Number (Real SIP Call)</label>
-      <div class="dialer-row">
-        <input type="tel" id="phoneInput" placeholder="+919926189005 or 10-digit mobile" />
-        <button class="btn-dial" id="dialPhoneBtn" onclick="dialPhone()">📱 Call Phone</button>
+    <div class="mode-section" id="browserModeSection">
+      <div class="agent-avatar-container">
+        <div class="avatar-circle" id="avatar">🎙️</div>
+        <div class="status-badge" id="statusBadge">
+          <span class="spinner" id="statusSpinner"></span>
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">Ready to start</span>
+        </div>
       </div>
-      <div class="dial-status" id="phoneDialStatus">Uses the selected language above.</div>
-    </div>
 
-    <div class="form-group">
-      <label>Live Conversation Activity</label>
-      <div class="transcript-box" id="transcriptBox">
-        <div style="color: #64748b; text-align: center; margin-top: 3rem;">Click "Start Call" and speak into your microphone</div>
+      <div class="progress-panel" id="progressPanel">
+        <div class="progress-header">
+          <span id="progressLabel">Connecting...</span>
+          <span class="progress-percent" id="progressPercent">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-steps">
+          <div class="p-step" id="stepServer">1. Server</div>
+          <div class="p-step" id="stepRoom">2. Room</div>
+          <div class="p-step" id="stepMic">3. Mic</div>
+          <div class="p-step" id="stepAgent">4. Asha AI</div>
+        </div>
+      </div>
+
+      <div class="btn-group">
+        <button class="btn-start" id="startBtn" onclick="startCall()">
+          📞 Start Call
+        </button>
+        <button class="btn-end" id="endBtn" onclick="endCall()" disabled>
+          ⏹️ End Call
+        </button>
+      </div>
+
+      <div class="form-group">
+        <label>Live Conversation Activity</label>
+        <div class="transcript-box" id="transcriptBox">
+          <div style="color: #64748b; text-align: center; margin-top: 3rem;">Click "Start Call" and speak into your microphone</div>
+        </div>
+      </div>
+
+      <div class="mic-notice">
+        🔒 Microphone permission is required. Speak naturally; interruptions are enabled.
       </div>
     </div>
 
-    <div class="mic-notice">
-      🔒 Microphone permission is required. Speak naturally; interruptions are enabled.
+    <div class="mode-section hidden" id="phoneModeSection">
+      <div class="dialer-box">
+        <label for="phoneInput" style="margin-bottom: 0;">Enter Phone Number to Call</label>
+        <div style="font-size: 0.8rem; color: var(--text-muted);">Asha will dial this phone number directly via Vobiz SIP.</div>
+        <div class="dialer-row">
+          <input type="tel" id="phoneInput" placeholder="+919926189005 or 10-digit mobile" />
+          <button class="btn-dial" id="dialPhoneBtn" onclick="dialPhone()">📱 Call Phone</button>
+        </div>
+        <div class="dial-status" id="phoneDialStatus">Uses the selected language above.</div>
+      </div>
     </div>
 
     <a href="/dashboard" class="nav-link" target="_blank">📊 Open Sales Dashboard</a>
@@ -612,6 +660,14 @@
         updateStatus("Ending call & saving transcript... Please wait", "connecting");
         await currentRoom.disconnect();
       }
+    }
+
+    function switchMode(mode) {
+      const isBrowser = mode === "browser";
+      document.getElementById("tabBrowser").classList.toggle("active", isBrowser);
+      document.getElementById("tabPhone").classList.toggle("active", !isBrowser);
+      document.getElementById("browserModeSection").classList.toggle("hidden", !isBrowser);
+      document.getElementById("phoneModeSection").classList.toggle("hidden", isBrowser);
     }
 
     async function dialPhone() {
