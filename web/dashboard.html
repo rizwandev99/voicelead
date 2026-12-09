@@ -1,202 +1,390 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PumpCo VoiceLead – Sales & Latency Dashboard</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceLead – Sales & Performance Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0f172a;
-      --card-bg: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --primary: #38bdf8;
-      --success: #22c55e;
-      --warning: #f59e0b;
-      --danger: #ef4444;
+      --bg: #08090a;
+      --surface: rgba(18, 20, 24, 0.72);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.16);
+      --text: #f7f8f8;
+      --text-muted: #8a8f98;
+      --text-subtle: #5c6270;
+      --accent: #5e6ad2;
+      --accent-bright: #7c86f5;
+      --emerald: #26b57f;
+      --amber: #f5a623;
+      --rose: #e5484d;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: var(--bg); color: var(--text); padding: 2rem; min-height: 100vh; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    .header {
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 45% at 50% -10%, rgba(94, 106, 210, 0.14), transparent 70%),
+        radial-gradient(circle at 90% 90%, rgba(38, 181, 127, 0.06), transparent 45%);
+      color: var(--text);
+      padding: 1.75rem 1.5rem;
+      min-height: 100vh;
+      max-width: 1200px;
+      margin: 0 auto;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 2rem;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 1rem;
+      margin-bottom: 1.5rem;
+      gap: 1rem;
+      flex-wrap: wrap;
     }
 
-    .brand-title { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
-    .brand-subtitle { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.2rem; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
 
-    .actions { display: flex; gap: 1rem; align-items: center; }
-    .btn {
-      background: var(--card-bg);
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(94, 106, 210, 0.28), rgba(255, 255, 255, 0.06));
+      border: 1px solid rgba(124, 134, 245, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+    }
+
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .subtitle {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 0.15rem;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.48rem 0.9rem;
+      border-radius: 9999px;
+      background: var(--surface);
+      backdrop-filter: blur(16px);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 0.5rem 1rem;
-      border-radius: 0.375rem;
-      font-size: 0.875rem;
-      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 500;
       text-decoration: none;
-      transition: background 0.2s;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.15s ease;
     }
-    .btn:hover { background: #334155; }
 
-    /* 4 Stat Cards */
+    .pill-btn:hover:not(:disabled) {
+      border-color: var(--border-hover);
+      background: rgba(255, 255, 255, 0.06);
+      transform: translateY(-1px);
+    }
+
+    .pill-btn:active:not(:disabled) { transform: scale(0.98); }
+    .pill-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .refresh-pill {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      padding: 0.4rem 0.75rem;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Bento KPI Grid */
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1.25rem;
-      margin-bottom: 2rem;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-bottom: 1.25rem;
     }
 
     .stat-card {
-      background: var(--card-bg);
+      background: var(--surface);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
       border: 1px solid var(--border);
-      border-radius: 0.75rem;
-      padding: 1.25rem;
+      border-radius: 16px;
+      padding: 1.2rem 1.25rem;
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: 0.45rem;
+      box-shadow:
+        0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+        0 16px 36px -14px rgba(0, 0, 0, 0.55);
+      transition: border-color 0.2s ease, transform 0.2s ease;
     }
 
-    .stat-label { font-size: 0.8rem; font-weight: 500; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .stat-value { font-size: 1.8rem; font-weight: 700; color: var(--text); }
-    .stat-sub { font-size: 0.78rem; color: var(--text-muted); }
+    .stat-card:hover {
+      border-color: var(--border-hover);
+      transform: translateY(-2px);
+    }
 
-    /* Table */
+    .stat-label {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .stat-value {
+      font-size: 1.75rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .stat-sub {
+      font-size: 0.74rem;
+      color: var(--text-subtle);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Glass Table Card */
     .table-card {
-      background: var(--card-bg);
+      background: var(--surface);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
       border: 1px solid var(--border);
-      border-radius: 0.75rem;
-      padding: 1.5rem;
+      border-radius: 16px;
+      padding: 1.35rem;
+      box-shadow:
+        0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+        0 24px 48px -16px rgba(0, 0, 0, 0.65);
       overflow-x: auto;
     }
 
-    .table-title { font-size: 1.1rem; font-weight: 600; margin-bottom: 1rem; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; text-align: left; }
-    th { padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 600; }
-    td { padding: 0.85rem 1rem; border-bottom: 1px solid #1e293b; }
-    tr:hover td { background: rgba(51, 65, 85, 0.4); cursor: pointer; }
+    .table-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
 
-    /* Badges */
+    .table-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.85rem;
+    }
+
+    th {
+      color: var(--text-subtle);
+      font-weight: 500;
+      padding: 0.7rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.75rem;
+    }
+
+    td {
+      padding: 0.85rem 0.75rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      vertical-align: middle;
+      font-variant-numeric: tabular-nums;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    tbody tr {
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
     .badge {
       display: inline-block;
-      padding: 0.2rem 0.55rem;
+      padding: 0.2rem 0.6rem;
       border-radius: 9999px;
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       font-weight: 600;
-      text-transform: uppercase;
+      text-transform: capitalize;
     }
-    .badge-hot { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
-    .badge-warm { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
-    .badge-cold { background: rgba(148, 163, 184, 0.2); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); }
 
-    /* Detail Modal */
+    .badge-hot {
+      background: rgba(229, 72, 77, 0.14);
+      color: #fda4af;
+      border: 1px solid rgba(229, 72, 77, 0.32);
+    }
+
+    .badge-warm {
+      background: rgba(245, 166, 35, 0.14);
+      color: #fde68a;
+      border: 1px solid rgba(245, 166, 35, 0.32);
+    }
+
+    .badge-cold {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+
+    /* Glass Modal */
     .modal-overlay {
-      display: none;
       position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.75);
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(8px);
+      display: none;
       align-items: center;
       justify-content: center;
-      padding: 1.5rem;
-      z-index: 100;
+      padding: 1rem;
+      z-index: 50;
     }
 
     .modal-overlay.open { display: flex; }
 
     .modal {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 0.75rem;
+      background: rgba(18, 20, 24, 0.92);
+      backdrop-filter: blur(22px);
+      border: 1px solid var(--border-hover);
+      border-radius: 16px;
       width: 100%;
-      max-width: 650px;
+      max-width: 720px;
       max-height: 85vh;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+      overflow: hidden;
+      box-shadow: 0 32px 64px -16px rgba(0, 0, 0, 0.8);
     }
 
     .modal-header {
-      padding: 1.25rem;
+      padding: 1.15rem 1.4rem;
       border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
 
-    .modal-title { font-size: 1.1rem; font-weight: 600; color: var(--primary); }
-    .modal-close { background: none; border: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer; }
+    .modal-title { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
+
+    .modal-close {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 1.4rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .modal-close:hover { color: var(--text); }
 
     .modal-body {
-      padding: 1.25rem;
+      padding: 1.4rem;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 1rem;
+      gap: 1.2rem;
     }
 
     .info-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.75rem;
-      background: #0f172a;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.7rem;
+      background: rgba(8, 9, 10, 0.65);
       padding: 1rem;
-      border-radius: 0.5rem;
+      border-radius: 12px;
       border: 1px solid var(--border);
     }
 
     .info-item { display: flex; flex-direction: column; gap: 0.2rem; }
-    .info-label { font-size: 0.75rem; color: var(--text-muted); }
-    .info-val { font-size: 0.9rem; font-weight: 500; }
+    .info-label { font-size: 0.7rem; color: var(--text-subtle); }
+    .info-val { font-size: 0.86rem; font-weight: 500; }
 
     .transcript-box {
-      background: #0f172a;
+      background: rgba(8, 9, 10, 0.65);
       border: 1px solid var(--border);
-      border-radius: 0.5rem;
+      border-radius: 12px;
       padding: 1rem;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       line-height: 1.6;
       white-space: pre-wrap;
-      max-height: 250px;
+      max-height: 280px;
       overflow-y: auto;
+    }
+
+    @media (max-width: 900px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 560px) {
+      .stats-grid { grid-template-columns: 1fr; }
+      .info-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
 
-  <div class="header">
-    <div>
-      <div class="brand-title">PumpCo VoiceLead Dashboard</div>
-      <div class="brand-subtitle">Real-time Lead Scoring & Voice Latency Analytics</div>
+  <header>
+    <div class="brand">
+      <div class="brand-mark">📊</div>
+      <div>
+        <h1>VoiceLead Sales Dashboard</h1>
+        <div class="subtitle">PumpCo Lead Qualification & Latency Analytics</div>
+      </div>
     </div>
-    <div class="actions">
-      <span id="refreshNotice" style="font-size: 0.75rem; color: var(--text-muted); font-variant-numeric: tabular-nums;">Next refresh in 10s</span>
-      <a href="/" class="btn" target="_blank">📞 Open Voice Caller</a>
-      <button class="btn" id="refreshBtn" onclick="fetchData(true)">🔄 Refresh</button>
+    <div class="header-actions">
+      <span class="refresh-pill" id="refreshNotice">Next refresh in 10s</span>
+      <button class="pill-btn" id="refreshBtn" onclick="fetchData(true)">Refresh</button>
+      <a href="/" class="pill-btn">← Back to Caller</a>
     </div>
-  </div>
+  </header>
 
-  <!-- 4 Stat Cards -->
+  <!-- KPI Bento Row -->
   <div class="stats-grid">
     <div class="stat-card">
       <div class="stat-label">Total Calls</div>
       <div class="stat-value" id="statTotalCalls">0</div>
-      <div class="stat-sub">Across Web & Phone</div>
+      <div class="stat-sub">All recorded sessions</div>
     </div>
     <div class="stat-card">
       <div class="stat-label">Hot Leads</div>
-      <div class="stat-value" id="statHotLeads" style="color: #4ade80;">0</div>
-      <div class="stat-sub" id="statHotSub">0% conversion potential</div>
+      <div class="stat-value" id="statHotLeads" style="color: #fda4af;">0</div>
+      <div class="stat-sub" id="statHotSub">0% qualified high-intent</div>
     </div>
     <div class="stat-card">
       <div class="stat-label">Avg Response Delay</div>
-      <div class="stat-value" id="statAvgDelay" style="color: #38bdf8;">0 ms</div>
+      <div class="stat-value" id="statAvgDelay" style="color: #6ee7b7;">0 ms</div>
       <div class="stat-sub" id="statLatencyBreakdown">STT 0ms · LLM 0ms · TTS 0ms</div>
     </div>
     <div class="stat-card">
@@ -208,7 +396,10 @@
 
   <!-- Call History Table -->
   <div class="table-card">
-    <div class="table-title">Recent Qualification Calls</div>
+    <div class="table-header">
+      <div class="table-title">Recent Qualification Calls</div>
+      <span class="refresh-pill">Click any row for transcript</span>
+    </div>
     <table>
       <thead>
         <tr>
@@ -223,7 +414,7 @@
         </tr>
       </thead>
       <tbody id="callsTableBody">
-        <tr><td colspan="8" style="text-align:center; color: #94a3b8; padding: 2rem;">⏳ Loading call records... Please wait a moment.</td></tr>
+        <tr><td colspan="8" style="text-align:center; color: #8a8f98; padding: 2rem;">Loading call records...</td></tr>
       </tbody>
     </table>
   </div>
@@ -238,11 +429,11 @@
       <div class="modal-body">
         <div class="info-grid" id="modalInfoGrid"></div>
         <div>
-          <label style="font-size:0.8rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:0.4rem;">AI Call Summary</label>
-          <div id="modalSummary" style="font-size:0.9rem; line-height:1.5;"></div>
+          <label style="font-size:0.76rem; font-weight:500; color:var(--text-muted); display:block; margin-bottom:0.4rem;">AI Call Summary</label>
+          <div id="modalSummary" style="font-size:0.88rem; line-height:1.55;"></div>
         </div>
         <div>
-          <label style="font-size:0.8rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:0.4rem;">Full Conversation Transcript</label>
+          <label style="font-size:0.76rem; font-weight:500; color:var(--text-muted); display:block; margin-bottom:0.4rem;">Full Conversation Transcript</label>
           <div class="transcript-box" id="modalTranscript"></div>
         </div>
       </div>
@@ -267,7 +458,7 @@
       const refreshNotice = document.getElementById("refreshNotice");
       if (isManual && refreshBtn) {
         refreshBtn.disabled = true;
-        refreshBtn.innerText = "⏳ Refreshing...";
+        refreshBtn.innerText = "Refreshing...";
       }
       if (refreshNotice) {
         refreshNotice.innerText = "Refreshing...";
@@ -275,7 +466,7 @@
 
       const slowTimer = setTimeout(() => {
         if (refreshNotice) {
-          refreshNotice.innerText = "Waking up server & database... Please wait";
+          refreshNotice.innerText = "Waking up server & database...";
         }
       }, 3000);
 
@@ -304,12 +495,12 @@
           renderCallsTable(calls);
         } else {
           document.getElementById("callsTableBody").innerHTML =
-            `<tr><td colspan="8" style="text-align:center; color:#f87171;">Could not load call records (HTTP ${callsRes.status}). Click Refresh to retry.</td></tr>`;
+            `<tr><td colspan="8" style="text-align:center; color:#fda4af;">Could not load call records (HTTP ${callsRes.status}). Click Refresh to retry.</td></tr>`;
         }
       } catch (err) {
         console.error("Failed to load dashboard data:", err);
         document.getElementById("callsTableBody").innerHTML =
-          `<tr><td colspan="8" style="text-align:center; color:#f87171;">Could not load call records. Click Refresh to retry.</td></tr>`;
+          `<tr><td colspan="8" style="text-align:center; color:#fda4af;">Could not load call records. Click Refresh to retry.</td></tr>`;
         if (refreshNotice) {
           refreshNotice.innerText = "Could not load data – retrying shortly";
         }
@@ -319,7 +510,7 @@
         countdown = 10;
         if (refreshBtn) {
           refreshBtn.disabled = false;
-          refreshBtn.innerText = "🔄 Refresh";
+          refreshBtn.innerText = "Refresh";
         }
         updateCountdownNotice();
       }
@@ -328,7 +519,7 @@
     function renderCallsTable(calls) {
       const tbody = document.getElementById("callsTableBody");
       if (!calls || calls.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b;">No call records yet. Start a call from the caller page!</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#5c6270;">No call records yet. Start a call from the caller page!</td></tr>`;
         return;
       }
 
@@ -353,8 +544,8 @@
     async function openCallDetail(callId) {
       document.getElementById("modalLeadTitle").innerText = "Loading call details...";
       document.getElementById("modalInfoGrid").innerHTML = "";
-      document.getElementById("modalSummary").innerText = "⏳ Fetching summary... Please wait.";
-      document.getElementById("modalTranscript").innerText = "⏳ Fetching transcript... Please wait.";
+      document.getElementById("modalSummary").innerText = "Fetching summary...";
+      document.getElementById("modalTranscript").innerText = "Fetching transcript...";
       document.getElementById("detailModal").classList.add("open");
 
       try {
@@ -366,7 +557,7 @@
         const call = await res.json();
 
         document.getElementById("modalLeadTitle").innerText = `${call.lead_name || 'Caller'} – ${call.equipment_interest || 'PumpCo Inquiry'}`;
-        
+
         document.getElementById("modalInfoGrid").innerHTML = `
           <div class="info-item"><span class="info-label">Company</span><span class="info-val">${call.lead_company || 'Not given'}</span></div>
           <div class="info-item"><span class="info-label">Quantity</span><span class="info-val">${call.lead_quantity || 'Not specified'}</span></div>
@@ -388,7 +579,6 @@
       document.getElementById("detailModal").classList.remove("open");
     }
 
-    // Initial fetch and 1-second live countdown (pauses when tab is hidden)
     fetchData();
     setInterval(() => {
       if (document.hidden || isFetching) return;
