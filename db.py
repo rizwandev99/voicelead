@@ -286,3 +286,47 @@ def get_stats(db_path: Optional[str] = None) -> Dict[str, Any]:
         "avg_total_ms": round(avg_total_delay, 1),
         "languages": languages_split,
     }
+
+
+def delete_calls(call_ids: List[int], db_path: Optional[str] = None) -> int:
+    """Deletes one or more call records and cleans up any orphaned lead rows."""
+    unique_ids = list(dict.fromkeys(int(cid) for cid in call_ids))
+    if not unique_ids:
+        return 0
+
+    resolved_path = db_path or DB_PATH
+    is_pg = _is_postgres(resolved_path)
+    ph = _placeholder(is_pg)
+    placeholders = ", ".join([ph] * len(unique_ids))
+
+    conn = get_connection(resolved_path)
+    cursor = conn.cursor()
+
+    cursor.execute(
+        f"SELECT DISTINCT lead_id FROM calls WHERE id IN ({placeholders}) AND lead_id IS NOT NULL",
+        tuple(unique_ids),
+    )
+    lead_ids = [row["lead_id"] for row in cursor.fetchall()]
+
+    cursor.execute(f"DELETE FROM calls WHERE id IN ({placeholders})", tuple(unique_ids))
+    deleted_count = cursor.rowcount or 0
+
+    if lead_ids:
+        lead_placeholders = ", ".join([ph] * len(lead_ids))
+        cursor.execute(
+            f"""
+            DELETE FROM leads
+            WHERE id IN ({lead_placeholders})
+              AND NOT EXISTS (SELECT 1 FROM calls WHERE calls.lead_id = leads.id)
+            """,
+            tuple(lead_ids),
+        )
+
+    conn.commit()
+    conn.close()
+    return deleted_count
+
+
+def delete_call(call_id: int, db_path: Optional[str] = None) -> bool:
+    """Deletes a single call record by ID. Returns True if a row was deleted."""
+    return delete_calls([call_id], db_path=db_path) > 0

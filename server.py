@@ -88,6 +88,10 @@ class SaveCallRequest(BaseModel):
     status: Optional[str] = "completed"
 
 
+class BulkDeleteRequest(BaseModel):
+    call_ids: List[int] = Field(..., min_length=1, description="List of call IDs to delete")
+
+
 @app.get("/health")
 def health():
     """Health check endpoint."""
@@ -196,6 +200,22 @@ def get_call_endpoint(call_id: int):
     if not record:
         raise HTTPException(status_code=404, detail="Call record not found")
     return record
+
+
+@app.delete("/api/calls/{call_id}")
+def delete_call_endpoint(call_id: int):
+    """Deletes a single call record and its orphaned lead from the dashboard."""
+    deleted = db.delete_call(call_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Call record not found")
+    return {"status": "deleted", "call_id": call_id}
+
+
+@app.post("/api/calls/bulk-delete")
+def bulk_delete_calls_endpoint(body: BulkDeleteRequest):
+    """Deletes multiple selected call records and their orphaned leads."""
+    deleted_count = db.delete_calls(body.call_ids)
+    return {"status": "deleted", "deleted_count": deleted_count}
 
 
 @app.get("/api/stats")

@@ -309,6 +309,61 @@
 
     .modal-close:hover { color: var(--text); }
 
+    .btn-danger {
+      background: rgba(229, 72, 77, 0.14);
+      color: #fda4af;
+      border: 1px solid rgba(229, 72, 77, 0.35);
+      padding: 0.42rem 0.85rem;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-danger:hover {
+      background: rgba(229, 72, 77, 0.26);
+      border-color: rgba(229, 72, 77, 0.6);
+    }
+
+    .btn-danger:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-icon-delete {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-subtle);
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-icon-delete:hover {
+      background: rgba(229, 72, 77, 0.14);
+      border-color: rgba(229, 72, 77, 0.32);
+      color: #fda4af;
+    }
+
+    .row-checkbox {
+      width: 15px;
+      height: 15px;
+      accent-color: #6ee7b7;
+      cursor: pointer;
+    }
+
+    .table-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
     .modal-body {
       padding: 1.4rem;
       overflow-y: auto;
@@ -398,11 +453,15 @@
   <div class="table-card">
     <div class="table-header">
       <div class="table-title">Recent Qualification Calls</div>
-      <span class="refresh-pill">Click any row for transcript</span>
+      <div class="table-actions">
+        <button id="bulkDeleteBtn" class="btn-danger" style="display:none;" onclick="confirmBulkDelete()">Delete Selected (0)</button>
+        <span class="refresh-pill">Click any row for transcript</span>
+      </div>
     </div>
     <table>
       <thead>
         <tr>
+          <th style="width: 36px;"><input type="checkbox" id="selectAllCheckbox" class="row-checkbox" onchange="toggleSelectAll(this.checked)" title="Select all"></th>
           <th>Time</th>
           <th>Channel</th>
           <th>Lang</th>
@@ -411,10 +470,11 @@
           <th>Status</th>
           <th>Score</th>
           <th>Duration</th>
+          <th style="width: 48px; text-align: right;"></th>
         </tr>
       </thead>
       <tbody id="callsTableBody">
-        <tr><td colspan="8" style="text-align:center; color: #8a8f98; padding: 2rem;">Loading call records...</td></tr>
+        <tr><td colspan="10" style="text-align:center; color: #8a8f98; padding: 2rem;">Loading call records...</td></tr>
       </tbody>
     </table>
   </div>
@@ -424,7 +484,10 @@
     <div class="modal">
       <div class="modal-header">
         <div class="modal-title" id="modalLeadTitle">Call Details</div>
-        <button class="modal-close" onclick="closeModal()">&times;</button>
+        <div style="display:flex; align-items:center; gap:0.75rem;">
+          <button class="btn-danger" id="modalDeleteBtn" style="display:none;" onclick="deleteCurrentModalCall()">Delete Record</button>
+          <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
       </div>
       <div class="modal-body">
         <div class="info-grid" id="modalInfoGrid"></div>
@@ -440,9 +503,30 @@
     </div>
   </div>
 
+  <!-- Delete Confirmation Modal -->
+  <div class="modal-overlay" id="confirmDeleteModal">
+    <div class="modal" style="max-width: 420px;">
+      <div class="modal-header">
+        <div class="modal-title">Confirm Delete</div>
+        <button class="modal-close" onclick="closeConfirmModal()">&times;</button>
+      </div>
+      <div class="modal-body" style="gap: 1rem;">
+        <p id="confirmDeleteMessage" style="margin:0; font-size:0.9rem; color:var(--text-muted); line-height:1.5;"></p>
+        <div style="display:flex; justify-content:flex-end; gap:0.65rem;">
+          <button class="btn" onclick="closeConfirmModal()" id="confirmCancelBtn">Cancel</button>
+          <button class="btn-danger" onclick="executePendingDelete()" id="confirmExecuteBtn">Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     let countdown = 10;
     let isFetching = false;
+    let currentCalls = [];
+    let selectedIds = new Set();
+    let pendingDeleteIds = [];
+    let currentModalCallId = null;
 
     function updateCountdownNotice() {
       const refreshNotice = document.getElementById("refreshNotice");
@@ -495,12 +579,12 @@
           renderCallsTable(calls);
         } else {
           document.getElementById("callsTableBody").innerHTML =
-            `<tr><td colspan="8" style="text-align:center; color:#fda4af;">Could not load call records (HTTP ${callsRes.status}). Click Refresh to retry.</td></tr>`;
+            `<tr><td colspan="10" style="text-align:center; color:#fda4af;">Could not load call records (HTTP ${callsRes.status}). Click Refresh to retry.</td></tr>`;
         }
       } catch (err) {
         console.error("Failed to load dashboard data:", err);
         document.getElementById("callsTableBody").innerHTML =
-          `<tr><td colspan="8" style="text-align:center; color:#fda4af;">Could not load call records. Click Refresh to retry.</td></tr>`;
+          `<tr><td colspan="10" style="text-align:center; color:#fda4af;">Could not load call records. Click Refresh to retry.</td></tr>`;
         if (refreshNotice) {
           refreshNotice.innerText = "Could not load data – retrying shortly";
         }
@@ -516,18 +600,64 @@
       }
     }
 
+    function updateBulkDeleteUI() {
+      const bulkBtn = document.getElementById("bulkDeleteBtn");
+      const selectAll = document.getElementById("selectAllCheckbox");
+      const count = selectedIds.size;
+
+      if (bulkBtn) {
+        bulkBtn.style.display = count > 0 ? "inline-flex" : "none";
+        bulkBtn.innerText = `Delete Selected (${count})`;
+      }
+      if (selectAll) {
+        selectAll.checked = currentCalls.length > 0 && count === currentCalls.length;
+        selectAll.indeterminate = count > 0 && count < currentCalls.length;
+      }
+    }
+
+    function toggleSelectAll(checked) {
+      selectedIds.clear();
+      if (checked) {
+        currentCalls.forEach(c => selectedIds.add(c.id));
+      }
+      document.querySelectorAll(".row-checkbox[data-id]").forEach(cb => {
+        cb.checked = checked;
+      });
+      updateBulkDeleteUI();
+    }
+
+    function toggleRowSelection(callId, checked) {
+      if (checked) {
+        selectedIds.add(callId);
+      } else {
+        selectedIds.delete(callId);
+      }
+      updateBulkDeleteUI();
+    }
+
     function renderCallsTable(calls) {
+      currentCalls = calls || [];
+      const existingIds = new Set(currentCalls.map(c => c.id));
+      selectedIds.forEach(id => {
+        if (!existingIds.has(id)) selectedIds.delete(id);
+      });
+
       const tbody = document.getElementById("callsTableBody");
       if (!calls || calls.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#5c6270;">No call records yet. Start a call from the caller page!</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color:#5c6270;">No call records yet. Start a call from the caller page!</td></tr>`;
+        updateBulkDeleteUI();
         return;
       }
 
       tbody.innerHTML = calls.map(c => {
         const labelClass = c.label === "hot" ? "badge-hot" : (c.label === "warm" ? "badge-warm" : "badge-cold");
         const formattedTime = new Date(c.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const isChecked = selectedIds.has(c.id) ? "checked" : "";
         return `
           <tr onclick="openCallDetail(${c.id})">
+            <td onclick="event.stopPropagation()">
+              <input type="checkbox" class="row-checkbox" data-id="${c.id}" ${isChecked} onchange="toggleRowSelection(${c.id}, this.checked)">
+            </td>
             <td>${formattedTime}</td>
             <td><span style="text-transform: capitalize;">${c.channel || 'web'}</span></td>
             <td><strong style="text-transform: uppercase;">${c.language || 'en'}</strong></td>
@@ -536,12 +666,95 @@
             <td><span class="badge ${labelClass}">${c.label || 'unknown'}</span></td>
             <td><strong>${c.score || 0}/100</strong></td>
             <td>${c.duration_seconds || 0}s</td>
+            <td style="text-align: right;" onclick="event.stopPropagation()">
+              <button class="btn-icon-delete" title="Delete record" onclick="confirmSingleDelete(${c.id})">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                  <path d="M10 11v6"></path>
+                  <path d="M14 11v6"></path>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+              </button>
+            </td>
           </tr>
         `;
       }).join("");
+      updateBulkDeleteUI();
+    }
+
+    function confirmSingleDelete(callId) {
+      const call = currentCalls.find(c => c.id === callId);
+      const name = call && call.lead_name ? call.lead_name : "this caller";
+      pendingDeleteIds = [callId];
+      document.getElementById("confirmDeleteMessage").innerText =
+        `Delete the call record for "${name}"? This will permanently remove it from the database.`;
+      document.getElementById("confirmDeleteModal").classList.add("open");
+    }
+
+    function confirmBulkDelete() {
+      if (selectedIds.size === 0) return;
+      pendingDeleteIds = Array.from(selectedIds);
+      document.getElementById("confirmDeleteMessage").innerText =
+        `Delete ${pendingDeleteIds.length} selected call record${pendingDeleteIds.length > 1 ? 's' : ''}? This will permanently remove them from the database.`;
+      document.getElementById("confirmDeleteModal").classList.add("open");
+    }
+
+    function closeConfirmModal() {
+      document.getElementById("confirmDeleteModal").classList.remove("open");
+      pendingDeleteIds = [];
+    }
+
+    async function executePendingDelete() {
+      if (pendingDeleteIds.length === 0) return;
+      const execBtn = document.getElementById("confirmExecuteBtn");
+      const cancelBtn = document.getElementById("confirmCancelBtn");
+      execBtn.disabled = true;
+      cancelBtn.disabled = true;
+      execBtn.innerText = "Deleting...";
+
+      try {
+        let res;
+        if (pendingDeleteIds.length === 1) {
+          res = await fetch(`/api/calls/${pendingDeleteIds[0]}`, { method: "DELETE" });
+        } else {
+          res = await fetch("/api/calls/bulk-delete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ call_ids: pendingDeleteIds })
+          });
+        }
+
+        if (!res.ok) {
+          alert(`Failed to delete record(s) (HTTP ${res.status}).`);
+          return;
+        }
+
+        pendingDeleteIds.forEach(id => selectedIds.delete(id));
+        if (currentModalCallId && pendingDeleteIds.includes(currentModalCallId)) {
+          closeModal();
+        }
+        closeConfirmModal();
+        await fetchData(true);
+      } catch (err) {
+        console.error("Delete failed:", err);
+        alert("Network error while deleting record(s).");
+      } finally {
+        execBtn.disabled = false;
+        cancelBtn.disabled = false;
+        execBtn.innerText = "Delete";
+      }
+    }
+
+    function deleteCurrentModalCall() {
+      if (currentModalCallId) {
+        confirmSingleDelete(currentModalCallId);
+      }
     }
 
     async function openCallDetail(callId) {
+      currentModalCallId = callId;
+      document.getElementById("modalDeleteBtn").style.display = "inline-flex";
       document.getElementById("modalLeadTitle").innerText = "Loading call details...";
       document.getElementById("modalInfoGrid").innerHTML = "";
       document.getElementById("modalSummary").innerText = "Fetching summary...";
@@ -576,6 +789,8 @@
     }
 
     function closeModal() {
+      currentModalCallId = null;
+      document.getElementById("modalDeleteBtn").style.display = "none";
       document.getElementById("detailModal").classList.remove("open");
     }
 

@@ -168,6 +168,51 @@ def test_api_save_and_retrieve_call(client):
     assert stats["hot_leads"] >= 1
 
 
+def test_api_delete_single_and_bulk_calls(client):
+    """DELETE /api/calls/{id} and POST /api/calls/bulk-delete remove calls and orphaned leads."""
+    headers = {"X-API-Key": config.CRM_API_KEY}
+
+    def _create_call(name: str) -> int:
+        resp = client.post(
+            "/api/calls",
+            json={
+                "lead": {"name": name, "company": "Test Co"},
+                "room_name": f"room-{name}",
+                "score": 50,
+                "label": "warm",
+                "status": "completed",
+            },
+            headers=headers,
+        )
+        assert resp.status_code == 200
+        return resp.json()["call_id"]
+
+    id1 = _create_call("Lead One")
+    id2 = _create_call("Lead Two")
+    id3 = _create_call("Lead Three")
+
+    # Single delete
+    del_resp = client.delete(f"/api/calls/{id1}")
+    assert del_resp.status_code == 200
+    assert del_resp.json()["status"] == "deleted"
+    assert client.get(f"/api/calls/{id1}").status_code == 404
+
+    # Deleting non-existent ID returns 404
+    assert client.delete(f"/api/calls/{id1}").status_code == 404
+
+    # Bulk delete remaining two
+    bulk_resp = client.post("/api/calls/bulk-delete", json={"call_ids": [id2, id3]})
+    assert bulk_resp.status_code == 200
+    assert bulk_resp.json()["deleted_count"] == 2
+    assert client.get("/api/calls").json() == []
+
+    # Verify orphaned leads were also cleaned up
+    conn = db.get_connection()
+    lead_count = conn.execute("SELECT COUNT(*) AS cnt FROM leads").fetchone()["cnt"]
+    conn.close()
+    assert lead_count == 0
+
+
 # ==============================================================================
 # 3. Agent Behaviour & Tool Calling Tests (LLM / Function Execution)
 # ==============================================================================
