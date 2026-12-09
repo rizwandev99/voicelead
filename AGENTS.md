@@ -9,7 +9,8 @@
 - **After every approved task completed by the AI, the AI must automatically:**
   1. Edit and test files **locally** on the user's computer first.
   2. Run `git add`, `git commit` (with a clear task-specific message), and `git push origin main` to **GitHub** (`rizwandev99/voicelead`) right away—without asking the user.
-  3. Sync **GitHub Codespaces** (by pulling `git pull origin main` if a Codespace is active, and `start.sh` also pulls automatically on Codespace boot).
+  3. **Deploy to Railway:** Because the Railway Trial workspace does not auto-deploy on GitHub pushes, open Railway (`friendly-tranquility` → `voicelead`) and trigger **Open command palette (`Ctrl+K`) → `Deploy latest commit`** right after pushing code changes to `main` (unless Railway is intentionally paused).
+  4. Sync **GitHub Codespaces** (by pulling `git pull origin main` if a Codespace is active, and `start.sh` also pulls automatically on Codespace boot).
 - **No Background Watcher Scripts:** Do **not** create or run background file-watcher scripts. The AI handles committing, pushing, and syncing directly at the end of every task.
 - **Never** make permanent code edits only inside Codespaces or the cloud without syncing them back to the local repository.
 
