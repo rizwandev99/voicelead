@@ -23,7 +23,7 @@ import json
 import time
 import logging
 import httpx
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any
 from livekit.agents import JobContext, JobExecutorType, WorkerOptions, cli, llm
 from livekit.agents.metrics import STTMetrics, LLMMetrics, TTSMetrics
 from livekit.agents.voice import AgentSession, Agent

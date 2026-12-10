@@ -49,8 +49,6 @@ def score_lead(
         "2 महीन", "3 महीन", "दो महीन", "तीन महीन", "कुछ महीन",
     ]):
         score += 25
-    elif t_str.strip():
-        score += 5
     else:
         score += 5
 

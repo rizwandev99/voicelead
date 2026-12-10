@@ -23,10 +23,9 @@ Acts as the "front desk" for VoiceLead:
 import json
 import uuid
 import logging
-from typing import Optional, Dict, Any, List
-from fastapi import FastAPI, Header, HTTPException, Depends, status, Request
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from typing import Optional, List
+from fastapi import FastAPI, Header, HTTPException, status
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import httpx
@@ -43,7 +42,6 @@ logger = logging.getLogger("voicelead-server")
 db.init_db()
 
 app = FastAPI(title="VoiceLead CRM & Agent Server", version="1.0.0")
-security = HTTPBasic()
 
 # Step 2: Allow browser pages to call our API endpoints smoothly (CORS)
 app.add_middleware(
@@ -53,17 +51,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-def verify_dashboard_auth(credentials: HTTPBasicCredentials = Depends(security)):
-    """Optional HTTP Basic Auth helper if you ever want to password-protect /dashboard."""
-    if credentials.password != config.DASHBOARD_PASSWORD:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect username or password",
-            headers={"WWW-Authenticate": "Basic"},
-        )
-    return credentials.username
 
 
 # ------------------------------------------------------------------------------

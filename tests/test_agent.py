@@ -16,7 +16,6 @@ Neon Postgres database (thanks to `isolated_test_db`):
 import sys
 import os
 import pytest
-import asyncio
 
 # Ensure parent directory is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -158,9 +157,8 @@ def test_api_save_and_retrieve_call(client):
     call_id = save_resp.json()["call_id"]
     assert call_id > 0
 
-    # 2. Get call detail with dashboard auth
-    auth = ("admin", config.DASHBOARD_PASSWORD)
-    detail_resp = client.get(f"/api/calls/{call_id}", auth=auth)
+    # 2. Get call detail from open dashboard API
+    detail_resp = client.get(f"/api/calls/{call_id}")
     assert detail_resp.status_code == 200
     data = detail_resp.json()
     assert data["lead_name"] == "Vikram Singh"
@@ -168,7 +166,7 @@ def test_api_save_and_retrieve_call(client):
     assert data["label"] == "hot"
 
     # 3. Check stats
-    stats_resp = client.get("/api/stats", auth=auth)
+    stats_resp = client.get("/api/stats")
     assert stats_resp.status_code == 200
     stats = stats_resp.json()
     assert stats["total_calls"] >= 1

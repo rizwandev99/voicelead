@@ -34,7 +34,6 @@ AGENT_NAME = "voicelead-agent"  # Must match the agent name LiveKit dispatches t
 # Step 5: Internal CRM API, database, and Voice Activity Detection (VAD) settings
 CRM_API_URL = os.getenv("CRM_API_URL", "http://localhost:8000")
 CRM_API_KEY = os.getenv("CRM_API_KEY", "voicelead_crm_secret_key_8f3a9b1c7d2e")  # Protects POST /api/calls
-DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "admin123")
 DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "en")
 CRM_WEBHOOK_URL = os.getenv("CRM_WEBHOOK_URL", "")  # Optional external CRM (e.g. HubSpot/Zapier)
 DATABASE_URL = os.getenv("DATABASE_URL", "")  # If set -> Neon Postgres; if empty -> local SQLite
@@ -52,7 +51,6 @@ LANGUAGES = {
         "stt_provider": "deepgram",
         "stt_language": "en-US",
         "stt_model": "nova-3",
-        "tts_provider": "deepgram",
         "tts_model": "aura-2-andromeda-en",
         "greeting": (
             "Hello, this is Asha from PumpCo. This call may be recorded for quality. "
@@ -63,7 +61,6 @@ LANGUAGES = {
         "stt_provider": "sarvam",
         "stt_language": "hi-IN",
         "stt_model": "saaras:v4",
-        "tts_provider": "sarvam",
         "tts_model": "bulbul:v3",
         "tts_speaker": "simran",
         "greeting": (
@@ -74,7 +71,7 @@ LANGUAGES = {
 }
 
 
-def get_language_config(lang_code: str = "en") -> dict:
-    """Returns the speech and greeting settings for 'en' or 'hi' (defaults to 'en' if unknown)."""
+def get_language_config(lang_code: str = "") -> dict:
+    """Returns the speech and greeting settings for 'en' or 'hi' (defaults to DEFAULT_LANGUAGE)."""
     code = (lang_code or DEFAULT_LANGUAGE).lower()
     return LANGUAGES.get(code, LANGUAGES["en"])
