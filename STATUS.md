@@ -4,8 +4,9 @@ This document is the **persistent memory** for **VoiceLead** (PumpCo Industrial 
 
 ---
 
-## 1. Current Overall Status (Last Updated: 2026-12-09)
+## 1. Current Overall Status (Last Updated: 2026-12-10)
 * **Build Status:** ALL PHASES COMPLETE (10 / 10) + Production Hardened + Vobiz SIP Outbound + Linear Bento UI
+* **Local Dev Environment (`uv`):** Isolated `.venv/` (Python `3.12.10`) managed via `uv` (`requirements.txt` installed, `.venv/` gitignored). Run local commands with `uv run pytest` (10/10 passing), `uv run uvicorn server:app --port 8000`, and `uv run python agent.py start`.
 * **GitHub Repository:** `https://github.com/rizwandev99/voicelead` (branch `main`, synced from local `c:\Users\rizwan\Desktop\evolvworks`)
 * **Database:** **Neon PostgreSQL** (`DATABASE_URL` in `.env` and Railway Variables), with automatic local SQLite (`voicelead.db`) fallback when `DATABASE_URL` is unset. Currently seeded with 6 clean PumpCo demo leads (3 Hot, 2 Warm, 1 Cold; 3 EN / 3 HI).
 * **Primary Live Host (Railway):**
@@ -78,5 +79,5 @@ This document is the **persistent memory** for **VoiceLead** (PumpCo Industrial 
 
 | Phase | Description | Status | Verification Result |
 | :--- | :--- | :--- | :--- |
-| **Phase 1–10** | Core voice agent, tools, scoring, SQLite/Postgres CRM, web UI, dashboard, SIP templates, tests, Docker | **COMPLETED** | All 9/9 `pytest` tests passing (isolated from Neon Postgres). |
+| **Phase 1–10** | Core voice agent, tools, scoring, SQLite/Postgres CRM, web UI, dashboard, SIP templates, tests, Docker | **COMPLETED** | All 10/10 `pytest` tests passing via `uv run pytest` (isolated from Neon Postgres). |
 | **Production Deploy** | GitHub repo, Neon Postgres, Codespaces auto-start, Railway live deployment (EN + HI verified) | **COMPLETED** | Verified HTTP 200 on `/`, `/health`, `/dashboard`, and live EN & HI voice sessions on Railway. |
