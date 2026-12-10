@@ -63,7 +63,7 @@ Tone & Style:
 
 Flow:
 1. Always confirm: "Is this a good time to talk for two minutes?"
-   If the user is busy or not interested: say a polite goodbye and call `finish_call` with label 'cold'.
+   If the user is busy or not interested: say a polite goodbye and call `finish_call`.
 2. Ask one question at a time (skip what user already shared):
    - Caller's name
    - Company name
@@ -139,8 +139,8 @@ class VoiceLeadAgent(Agent):
         logger.info(f"Updated lead details: name={self.lead_data['name']}, equipment={self.lead_data['equipment_interest']}")
         return "saved"
 
-    @llm.function_tool(description="Finalize the qualification call with summary and scoring.")
-    async def finish_call(self, summary: str, score: int = 0, label: str = "warm") -> str:
+    @llm.function_tool(description="Finalize the qualification call with a brief summary.")
+    async def finish_call(self, summary: str) -> str:
         """Called by Gemini at the end of the call to score the lead, save data, and hang up cleanly."""
         self.summary = summary
 

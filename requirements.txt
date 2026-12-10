@@ -7,7 +7,6 @@ livekit-plugins-silero
 fastapi
 uvicorn
 python-dotenv
-httpx
 pytest
 pytest-asyncio
 psycopg2-binary
