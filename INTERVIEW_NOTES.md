@@ -13,8 +13,8 @@ This document provides a concise, high-impact guide for explaining the architect
 | **API & CRM Integration** | `server.py`, `db.py` | FastAPI REST endpoints, Pydantic validation, SQLite CRM, optional webhook export |
 | **Latency Tracking & Optimization** | `agent.py`, `web/dashboard.html` | Real-time metric events for STT, LLM TTFT, and TTS TTFB; streaming audio pipeline |
 | **Barge-in / Voice Activity Detection** | `agent.py` | Silero local VAD + native LiveKit turn-detection and interruption handling |
-| **Security & Privacy** | `server.py`, `agent.py` | Role-separated API key auth, HTTP basic auth, phone number masking, consent greeting |
-| **Production DevOps** | `Dockerfile`, `docker-compose.yml` | Multi-container setup, non-root user security, volume persistence |
+| **Security & Privacy** | `server.py`, `agent.py` | API key auth (`X-API-Key`), phone number masking, consent greeting |
+| **Production DevOps** | `Dockerfile`, `start.sh` | Single-container setup, non-root user security, memory tuning |
 
 ---
 
@@ -55,7 +55,7 @@ This document provides a concise, high-impact guide for explaining the architect
 ### 8. How is caller consent and privacy safeguarded?
 * Every conversation begins with an explicit recording consent statement.
 * Phone numbers are strictly masked (`******1234`) in application logs.
-* Database operations use parameterized SQL queries preventing injection, and the dashboard is gated by HTTP Basic Authentication.
+* Database operations use parameterized SQL queries preventing injection, and the CRM write endpoint (`POST /api/calls`) is protected by `X-API-Key`.
 
 ### 9. How would you integrate HubSpot or Salesforce?
 * `server.py` implements a CRM webhook trigger (`CRM_WEBHOOK_URL`). In production, this pushes the structured payload into a message broker (e.g., AWS SQS or RabbitMQ) or directly executes HubSpot/Salesforce REST API client calls with OAuth tokens.

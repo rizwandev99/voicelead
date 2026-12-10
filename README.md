@@ -48,7 +48,7 @@ pinned: false
 - **Embedded CRM & Analytics:** SQLite database with REST endpoints (`/api/calls`, `/api/stats`) and live auto-refreshing dashboard.
 - **Latency Breakdown:** Tracks Speech-to-Text (STT), Language Model TTFT (Time-to-First-Token), and Text-to-Speech TTFB (Time-to-First-Byte) metrics per call.
 - **Telephony Ready:** Outbound SIP dialing script (`make_call.py`) and pre-configured inbound SIP configurations.
-- **Security & Privacy:** HTTP Basic auth on dashboard, API key authorization for write APIs, masked phone numbers in logs, and non-root Docker execution.
+- **Security & Privacy:** API key authorization (`X-API-Key`) for write APIs, masked phone numbers in logs, and non-root Docker execution.
 
 ---
 
@@ -80,7 +80,7 @@ python agent.py dev
 
 ### 5. Open Web App
 - **Voice Caller:** [http://localhost:8000](http://localhost:8000)
-- **Marketing Dashboard:** [http://localhost:8000/dashboard](http://localhost:8000/dashboard) *(Login: user `admin`, password from `DASHBOARD_PASSWORD` in `.env`)*
+- **Marketing Dashboard:** [http://localhost:8000/dashboard](http://localhost:8000/dashboard) *(Open for quick demo access)*
 
 ---
 
@@ -158,8 +158,7 @@ python make_call.py +91XXXXXXXXXX hi
 
 - [x] All credentials maintained in `.env` (strictly gitignored).
 - [x] CRM write endpoint (`POST /api/calls`) secured with `X-API-Key`.
-- [x] Dashboard endpoints secured via HTTP Basic Authentication.
-- [x] Safe database queries using parameterized SQLite statements.
+- [x] Safe database queries using parameterized SQLite/PostgreSQL statements.
 - [x] Automatic phone number masking (`******1234`) in application logs.
 - [x] Mandatory recording consent statement spoken at start of every call.
 - [x] Agent explicitly identifies as an AI assistant and declines off-topic inquiries.
@@ -190,15 +189,11 @@ python -m pytest tests/test_agent.py -v
 
 ## Docker Deployment
 
-Run both the FastAPI CRM and the Voice Agent Worker using Docker Compose:
+Build and run both the FastAPI CRM and the Voice Agent Worker in a single container using `Dockerfile`:
 
 ```bash
-docker compose up --build -d
-```
-
-Check running container logs:
-```bash
-docker compose logs -f
+docker build -t voicelead .
+docker run --env-file .env -p 8000:8000 voicelead
 ```
 
 ---

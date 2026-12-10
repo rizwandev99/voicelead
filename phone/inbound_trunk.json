@@ -1,9 +1,0 @@
-{
-  "name": "PumpCo Vobiz Inbound Trunk",
-  "numbers": [
-    "+91XXXXXXXXXX"
-  ],
-  "allowed_addresses": [
-    "0.0.0.0/0"
-  ]
-}
