@@ -1,12 +1,18 @@
 """
-What this file does:
-Creates LiveKit Cloud SIP trunks (Inbound, Dispatch Rule, and Outbound) for Vobiz
-using the LiveKit Python SDK, so you do not need to install the `lk` CLI.
+==============================================================================
+FILE: phone/setup_vobiz.py — One-Time Vobiz SIP Trunk Setup Script
+==============================================================================
+What this file does (in simple English):
+Registers your Vobiz phone service with LiveKit Cloud using Python (so you
+don't have to install the `lk` command-line tool):
+1. Outbound Trunk -> Lets Asha dial out to mobile numbers (`SIP_OUTBOUND_TRUNK_ID`).
+2. Inbound Trunk + Dispatch Rule -> Routes incoming phone calls to `voicelead-agent`.
 
 Usage:
   python phone/setup_vobiz.py                 # Creates both inbound + outbound
   python phone/setup_vobiz.py --outbound-only # Useful for Vobiz free trial testing
   python phone/setup_vobiz.py --inbound-only  # After KYC + DID purchase
+==============================================================================
 """
 
 import argparse

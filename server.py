@@ -1,9 +1,23 @@
 """
-What this file does:
-FastAPI backend for VoiceLead:
-- Serves the web voice call interface and protected marketing dashboard.
-- Generates LiveKit access tokens and dispatches the voice agent worker.
-- Provides secure CRM REST endpoints to store and retrieve call records & metrics.
+==============================================================================
+FILE: server.py — FastAPI Web Server & CRM API
+==============================================================================
+What this file does (in simple English):
+Acts as the "front desk" for VoiceLead:
+1. Serves the web pages:
+   - `/`          -> Browser caller & phone dialer UI (web/index.html)
+   - `/dashboard` -> Analytics & transcript CRM dashboard (web/dashboard.html)
+2. Connects callers to the AI:
+   - `POST /api/token` -> Gives browser a LiveKit room token & dispatches Asha
+   - `POST /api/dial`  -> Places a real outbound phone call via Vobiz SIP
+3. Manages call records in the database (PostgreSQL or SQLite):
+   - `POST /api/calls`             -> Saves a finished call (protected by X-API-Key)
+   - `GET /api/calls`              -> Lists recent calls for the dashboard
+   - `GET /api/calls/{id}`         -> Fetches one full call + transcript
+   - `DELETE /api/calls/{id}`      -> Deletes a call record
+   - `POST /api/calls/bulk-delete` -> Deletes multiple selected calls
+   - `GET /api/stats`              -> Returns KPI counts & average latency
+==============================================================================
 """
 
 import json
@@ -25,13 +39,13 @@ import make_call
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("voicelead-server")
 
-# Ensure database tables exist at startup
+# Step 1: Create `leads` and `calls` tables on server startup if they don't exist yet
 db.init_db()
 
 app = FastAPI(title="VoiceLead CRM & Agent Server", version="1.0.0")
 security = HTTPBasic()
 
-# Allow CORS for browser interaction
+# Step 2: Allow browser pages to call our API endpoints smoothly (CORS)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -42,7 +56,7 @@ app.add_middleware(
 
 
 def verify_dashboard_auth(credentials: HTTPBasicCredentials = Depends(security)):
-    """Verifies HTTP Basic credentials for dashboard access."""
+    """Optional HTTP Basic Auth helper if you ever want to password-protect /dashboard."""
     if credentials.password != config.DASHBOARD_PASSWORD:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -51,6 +65,10 @@ def verify_dashboard_auth(credentials: HTTPBasicCredentials = Depends(security))
         )
     return credentials.username
 
+
+# ------------------------------------------------------------------------------
+# Step 3: Pydantic Request Schemas (automatically validate incoming JSON data)
+# ------------------------------------------------------------------------------
 
 class TokenRequest(BaseModel):
     language: str = Field(default="en", description="Conversation language (en or hi)")
@@ -92,32 +110,40 @@ class BulkDeleteRequest(BaseModel):
     call_ids: List[int] = Field(..., min_length=1, description="List of call IDs to delete")
 
 
+# ------------------------------------------------------------------------------
+# Step 4: Health Check & Web Page Routes
+# ------------------------------------------------------------------------------
+
 @app.get("/health")
 def health():
-    """Health check endpoint."""
+    """Simple uptime check used by Railway and Docker to confirm the server is alive."""
     return {"status": "ok"}
 
 
 @app.get("/")
 def get_index():
-    """Serves the web voice call interface."""
+    """Serves the main caller page (Talk in Browser / Call a Phone)."""
     return FileResponse("web/index.html")
 
 
 @app.get("/dashboard")
 def get_dashboard():
-    """Serves the marketing analytics dashboard (open for demo access)."""
+    """Serves the marketing analytics dashboard (open without login for easy live demos)."""
     return FileResponse("web/dashboard.html")
 
 
+# ------------------------------------------------------------------------------
+# Step 5: Voice Session & Phone Dialing Routes
+# ------------------------------------------------------------------------------
+
 @app.post("/api/token")
 async def create_token(body: TokenRequest):
-    """Generates a LiveKit participant token and dispatches the voice agent to a new room."""
+    """Creates a fresh LiveKit room token for the browser and dispatches Asha into that room."""
     lang = body.language if body.language in ("en", "hi") else config.DEFAULT_LANGUAGE
     room_name = f"voicelead-{uuid.uuid4().hex[:8]}"
     participant_identity = f"lead-{uuid.uuid4().hex[:6]}"
 
-    # 1. Create client token
+    # 1. Create a signed JWT token allowing the browser user to join ONLY this room
     token = (
         AccessToken(config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET)
         .with_identity(participant_identity)
@@ -126,7 +152,7 @@ async def create_token(body: TokenRequest):
         .to_jwt()
     )
 
-    # 2. Dispatch agent worker to the room with metadata
+    # 2. Tell LiveKit Cloud to send `voicelead-agent` into the same room with language metadata
     try:
         api = LiveKitAPI(config.LIVEKIT_URL, config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET)
         meta = json.dumps({"language": lang, "channel": "web"})
@@ -147,7 +173,7 @@ async def create_token(body: TokenRequest):
 
 @app.post("/api/dial")
 async def dial_phone_endpoint(body: DialRequest):
-    """Places an outbound SIP phone call via LiveKit and dispatches Asha."""
+    """Places an outbound SIP phone call via LiveKit + Vobiz and connects Asha."""
     try:
         return await make_call.dial_outbound(body.phone, body.language)
     except ValueError as e:
@@ -159,12 +185,17 @@ async def dial_phone_endpoint(body: DialRequest):
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Call failed: {e}")
 
 
+# ------------------------------------------------------------------------------
+# Step 6: CRM Database Read / Write / Delete Endpoints
+# ------------------------------------------------------------------------------
+
 @app.post("/api/calls")
 async def save_call_endpoint(payload: SaveCallRequest, x_api_key: Optional[str] = Header(None)):
-    """Stores call transcript and qualification details into SQLite CRM."""
+    """Saves a completed call's lead details, transcript, and metrics. Requires X-API-Key."""
     if x_api_key != config.CRM_API_KEY:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API Key")
 
+    # Save the lead row first so we get a `lead_id` to link to the call
     lead_data = payload.lead.model_dump() if payload.lead else {}
     lead_data["score"] = payload.score
     lead_data["label"] = payload.label
@@ -172,11 +203,12 @@ async def save_call_endpoint(payload: SaveCallRequest, x_api_key: Optional[str] 
 
     lead_id = db.save_lead(lead_data)
 
+    # Save the call row linked to `lead_id`
     call_dict = payload.model_dump()
     call_dict["lead_id"] = lead_id
     call_id = db.save_call(call_dict)
 
-    # Optional webhook notification to external CRM
+    # Optional: forward the call record to an external CRM webhook (e.g. HubSpot/Zapier)
     if config.CRM_WEBHOOK_URL:
         try:
             async with httpx.AsyncClient(timeout=3.0) as client:
@@ -189,13 +221,13 @@ async def save_call_endpoint(payload: SaveCallRequest, x_api_key: Optional[str] 
 
 @app.get("/api/calls")
 def list_calls_endpoint(limit: int = 50):
-    """Lists recent calls with lead qualifications for the dashboard."""
+    """Returns the most recent calls for the dashboard table."""
     return db.list_calls(limit=limit)
 
 
 @app.get("/api/calls/{call_id}")
 def get_call_endpoint(call_id: int):
-    """Fetches details and full transcript for a specific call."""
+    """Returns full lead details, summary, latencies, and transcript for one call."""
     record = db.get_call(call_id)
     if not record:
         raise HTTPException(status_code=404, detail="Call record not found")
@@ -204,7 +236,7 @@ def get_call_endpoint(call_id: int):
 
 @app.delete("/api/calls/{call_id}")
 def delete_call_endpoint(call_id: int):
-    """Deletes a single call record and its orphaned lead from the dashboard."""
+    """Deletes one call record (and removes its lead row if no other calls use it)."""
     deleted = db.delete_call(call_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Call record not found")
@@ -213,12 +245,12 @@ def delete_call_endpoint(call_id: int):
 
 @app.post("/api/calls/bulk-delete")
 def bulk_delete_calls_endpoint(body: BulkDeleteRequest):
-    """Deletes multiple selected call records and their orphaned leads."""
+    """Deletes multiple selected call records at once from the dashboard."""
     deleted_count = db.delete_calls(body.call_ids)
     return {"status": "deleted", "deleted_count": deleted_count}
 
 
 @app.get("/api/stats")
 def get_stats_endpoint():
-    """Provides high-level dashboard metrics, lead breakdown, and latency statistics."""
+    """Returns top-level KPI metrics (total calls, hot leads, avg latency, EN/HI count)."""
     return db.get_stats()

@@ -1,8 +1,23 @@
 """
-What this file does:
-Implements the lead scoring algorithm for VoiceLead according to PRD Section 9.
-Calculates a numerical score (0-100) and qualification label (hot, warm, cold)
-based on timeline, quantity, budget, company, and callback interest.
+==============================================================================
+FILE: scoring.py — Rule-Based Lead Scoring (0 to 100)
+==============================================================================
+What this file does (in simple English):
+Instead of letting the AI guess a random score, this file calculates a clear,
+consistent lead score from 0 to 100 and assigns a label ("hot", "warm", "cold").
+
+Point Breakdown (Total = 100 max):
+- Timeline:  +40 (within 1 month / urgent) | +25 (2-3 months) | +5 (later/unknown)
+- Quantity:  +20 (2 or more units) | +10 (1 unit)
+- Budget:    +20 (caller shared a budget)
+- Company:   +10 (caller shared company name)
+- Callback:  +10 (caller asked for callback / showed clear interest)
+
+Labels:
+- 70 to 100 -> "hot"  (ready to buy soon)
+- 40 to 69  -> "warm" (interested, medium timeline)
+- 0 to 39   -> "cold" (early research or not interested)
+==============================================================================
 """
 
 from typing import Optional, Tuple
@@ -16,23 +31,12 @@ def score_lead(
     asked_callback: bool = False,
 ) -> Tuple[int, str]:
     """
-    Computes lead score (0-100) and qualification label (hot, warm, cold).
-
-    Scoring criteria from PRD Section 9:
-    - Timeline within 1 month: +40. Within 3 months: +25. Later / unknown: +5.
-    - Quantity 2 or more: +20. 1 unit: +10.
-    - Budget shared: +20.
-    - Company name given: +10.
-    - Asked for callback / clear interest: +10.
-
-    Labels:
-    - Hot: 70+
-    - Warm: 40-69
-    - Cold: below 40
+    Computes a deterministic lead score (0-100) and qualification label ('hot', 'warm', 'cold').
+    Supports English, Hindi, and Hinglish keywords.
     """
     score = 0
 
-    # 1. Timeline scoring (English + Hindi/Hinglish)
+    # 1. Timeline scoring: faster purchase = higher points
     t_str = str(timeline or "").lower()
     if any(k in t_str for k in [
         "immediate", "urgent", "1 month", "one month", "asap", "this week", "within a month",
@@ -50,17 +54,16 @@ def score_lead(
     else:
         score += 5
 
-    # 2. Quantity scoring
+    # 2. Quantity scoring: extract the first number from text (e.g. "5 units" -> 5)
     qty_num = 0
     if quantity is not None:
         try:
-            # Extract first number found if string
             import re
             nums = re.findall(r"\d+", str(quantity))
             if nums:
                 qty_num = int(nums[0])
             elif "more" in str(quantity).lower() or "several" in str(quantity).lower() or "bulk" in str(quantity).lower():
-                qty_num = 5
+                qty_num = 5  # Treat words like "bulk" or "several" as >= 2 units
         except Exception:
             qty_num = 0
 
@@ -69,24 +72,24 @@ def score_lead(
     elif qty_num == 1:
         score += 10
 
-    # 3. Budget shared
+    # 3. Budget shared: ignore placeholder words like "none" or "skip"
     b_str = str(budget_range or "").strip()
     if b_str and b_str.lower() not in ["none", "skip", "no", "not specified", "unknown"]:
         score += 20
 
-    # 4. Company name provided
+    # 4. Company name provided: business buyers score higher than "personal"
     c_str = str(company or "").strip()
     if c_str and c_str.lower() not in ["none", "skip", "no", "unknown", "personal"]:
         score += 10
 
-    # 5. Asked for callback / clear interest
+    # 5. Caller agreed to callback / showed clear buying interest
     if asked_callback:
         score += 10
 
-    # Bound score between 0 and 100
+    # Keep final score safely clamped between 0 and 100
     score = max(0, min(100, score))
 
-    # Determine qualification label
+    # Convert numeric score into a clear business label
     if score >= 70:
         label = "hot"
     elif score >= 40:

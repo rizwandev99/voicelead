@@ -1,9 +1,16 @@
 """
-What this file does:
-Comprehensive test suite for VoiceLead covering:
-1. Lead qualification scoring rules (hot, warm, cold, missing data).
-2. FastAPI CRM API endpoints, security, and authentication.
-3. Agent behavior and tool calling with Gemini LLM.
+==============================================================================
+FILE: tests/test_agent.py — Automated Test Suite (run with: uv run pytest)
+==============================================================================
+What this file does (in simple English):
+Verifies all 3 layers of VoiceLead automatically without polluting your live
+Neon Postgres database (thanks to `isolated_test_db`):
+1. Lead Scoring (`scoring.py`): checks Hot, Warm, Cold, and missing-data rules.
+2. CRM API (`server.py` + `db.py`): checks /health, X-API-Key security, saving,
+   stats, single delete, bulk delete, and orphaned lead cleanup.
+3. Gemini LLM Tool Calling (`agent.py`): verifies Asha calls `save_lead_details`
+   on buying intent and politely refuses off-topic questions.
+==============================================================================
 """
 
 import sys

@@ -1,8 +1,17 @@
 """
-What this file does:
-Manages the database for VoiceLead.
-Automatically uses Neon PostgreSQL when DATABASE_URL is configured,
-and falls back to local SQLite (voicelead.db) for offline/local development.
+==============================================================================
+FILE: db.py — Dual-Mode Database Layer (Neon Postgres + Local SQLite)
+==============================================================================
+What this file does (in simple English):
+Stores and reads two connected tables:
+1. `leads` — Who the caller is (name, company, phone, equipment, budget, score).
+2. `calls` — What happened on the call (transcript, summary, duration, latency).
+
+Smart Dual-Mode Design:
+- If `DATABASE_URL` is set (production on Railway), it connects to Neon PostgreSQL.
+- If `DATABASE_URL` is empty (local laptop or pytest), it uses a local file
+  called `voicelead.db` (SQLite) automatically — no extra setup needed!
+==============================================================================
 """
 
 import os
@@ -16,13 +25,14 @@ DB_PATH = "voicelead.db"
 
 
 def _is_postgres(db_path: Optional[str] = None) -> bool:
-    """Returns True if DATABASE_URL is set and no custom SQLite path was forced."""
+    """Checks if we should use Neon Postgres (True) or local SQLite (False)."""
     db_url = getattr(config, "DATABASE_URL", "") or os.getenv("DATABASE_URL", "")
+    # If tests pass a custom temp file path, stay on SQLite so live Postgres is never touched
     return bool(db_url.strip()) and (db_path is None or db_path == DB_PATH)
 
 
 def _get_pg_url() -> str:
-    """Returns the PostgreSQL connection string normalized for psycopg2."""
+    """Normalizes 'postgres://' to 'postgresql://' because psycopg2 expects 'postgresql://'."""
     db_url = (getattr(config, "DATABASE_URL", "") or os.getenv("DATABASE_URL", "")).strip()
     if db_url.startswith("postgres://"):
         db_url = "postgresql://" + db_url[len("postgres://"):]
@@ -30,12 +40,12 @@ def _get_pg_url() -> str:
 
 
 def _placeholder(is_pg: bool) -> str:
-    """Returns the SQL parameter placeholder for the active database."""
+    """SQLite uses '?' for safe query parameters; Postgres uses '%s'. This prevents SQL injection."""
     return "%s" if is_pg else "?"
 
 
 def get_connection(db_path: Optional[str] = None):
-    """Returns a database connection (PostgreSQL if DATABASE_URL is set, else SQLite)."""
+    """Opens a database connection where rows behave like Python dictionaries (row['column'])."""
     resolved_path = db_path or DB_PATH
     if _is_postgres(resolved_path):
         import psycopg2
@@ -49,14 +59,16 @@ def get_connection(db_path: Optional[str] = None):
 
 
 def init_db(db_path: Optional[str] = None) -> None:
-    """Initializes the database tables for leads and calls if they do not exist."""
+    """Creates the `leads` and `calls` tables on startup if they do not exist yet."""
     resolved_path = db_path or DB_PATH
     is_pg = _is_postgres(resolved_path)
+    # Postgres auto-increment column uses SERIAL; SQLite uses INTEGER PRIMARY KEY AUTOINCREMENT
     pk_col = "SERIAL PRIMARY KEY" if is_pg else "INTEGER PRIMARY KEY AUTOINCREMENT"
 
     conn = get_connection(resolved_path)
     cursor = conn.cursor()
 
+    # Table 1: Caller / Lead details
     cursor.execute(f"""
         CREATE TABLE IF NOT EXISTS leads (
             id {pk_col},
@@ -74,6 +86,7 @@ def init_db(db_path: Optional[str] = None) -> None:
         )
     """)
 
+    # Table 2: Individual call records linked to a lead via `lead_id`
     cursor.execute(f"""
         CREATE TABLE IF NOT EXISTS calls (
             id {pk_col},
@@ -100,7 +113,7 @@ def init_db(db_path: Optional[str] = None) -> None:
 
 
 def save_lead(lead_data: Dict[str, Any], db_path: Optional[str] = None) -> int:
-    """Inserts a new lead into the database and returns its row ID."""
+    """Inserts a new lead row and returns its generated integer ID."""
     resolved_path = db_path or DB_PATH
     is_pg = _is_postgres(resolved_path)
     ph = _placeholder(is_pg)
@@ -121,6 +134,7 @@ def save_lead(lead_data: Dict[str, Any], db_path: Optional[str] = None) -> int:
     )
 
     placeholders = ", ".join([ph] * 10)
+    # Postgres returns the new ID via RETURNING id; SQLite gives it via cursor.lastrowid
     returning = " RETURNING id" if is_pg else ""
     cursor.execute(
         f"""
@@ -144,7 +158,7 @@ def save_lead(lead_data: Dict[str, Any], db_path: Optional[str] = None) -> int:
 
 
 def save_call(call_data: Dict[str, Any], db_path: Optional[str] = None) -> int:
-    """Saves a call record and returns its row ID."""
+    """Inserts a new call record (linked to lead_id) and returns its generated integer ID."""
     resolved_path = db_path or DB_PATH
     is_pg = _is_postgres(resolved_path)
     ph = _placeholder(is_pg)
@@ -193,7 +207,7 @@ def save_call(call_data: Dict[str, Any], db_path: Optional[str] = None) -> int:
 
 
 def list_calls(limit: int = 50, db_path: Optional[str] = None) -> List[Dict[str, Any]]:
-    """Retrieves the most recent call records with lead information."""
+    """Fetches the newest calls joined with basic lead info (name, company, phone) for the dashboard table."""
     resolved_path = db_path or DB_PATH
     is_pg = _is_postgres(resolved_path)
     ph = _placeholder(is_pg)
@@ -217,7 +231,7 @@ def list_calls(limit: int = 50, db_path: Optional[str] = None) -> List[Dict[str,
 
 
 def get_call(call_id: int, db_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """Retrieves full details for a single call by its ID."""
+    """Fetches one full call record + all lead fields (used when clicking a row on the dashboard)."""
     resolved_path = db_path or DB_PATH
     is_pg = _is_postgres(resolved_path)
     ph = _placeholder(is_pg)
@@ -242,7 +256,7 @@ def get_call(call_id: int, db_path: Optional[str] = None) -> Optional[Dict[str, 
 
 
 def get_stats(db_path: Optional[str] = None) -> Dict[str, Any]:
-    """Computes summary statistics for total calls, lead qualification, and latencies."""
+    """Calculates the 4 top KPI cards on the dashboard: counts, hot/warm/cold, average latencies, and language split."""
     conn = get_connection(db_path)
     cursor = conn.cursor()
 
@@ -258,6 +272,7 @@ def get_stats(db_path: Optional[str] = None) -> Dict[str, Any]:
     cursor.execute("SELECT COUNT(*) AS cnt FROM calls WHERE label = 'cold'")
     cold_leads = cursor.fetchone()["cnt"]
 
+    # Average STT, LLM, and TTS latency across completed calls
     cursor.execute("""
         SELECT AVG(avg_stt_ms) AS avg_stt, AVG(avg_llm_ms) AS avg_llm, AVG(avg_tts_ms) AS avg_tts
         FROM calls WHERE status = 'completed'
@@ -267,6 +282,7 @@ def get_stats(db_path: Optional[str] = None) -> Dict[str, Any]:
     avg_llm = avg_row["avg_llm"]
     avg_tts = avg_row["avg_tts"]
 
+    # Count how many calls were English vs Hindi
     cursor.execute("SELECT language, COUNT(*) AS cnt FROM calls GROUP BY language")
     lang_rows = cursor.fetchall()
     languages_split = {row["language"]: row["cnt"] for row in lang_rows}
@@ -289,7 +305,7 @@ def get_stats(db_path: Optional[str] = None) -> Dict[str, Any]:
 
 
 def delete_calls(call_ids: List[int], db_path: Optional[str] = None) -> int:
-    """Deletes one or more call records and cleans up any orphaned lead rows."""
+    """Deletes selected call records and cleans up any lead rows that no longer belong to any call."""
     unique_ids = list(dict.fromkeys(int(cid) for cid in call_ids))
     if not unique_ids:
         return 0
@@ -302,15 +318,18 @@ def delete_calls(call_ids: List[int], db_path: Optional[str] = None) -> int:
     conn = get_connection(resolved_path)
     cursor = conn.cursor()
 
+    # Step 1: Remember which lead IDs were linked to these calls before deleting
     cursor.execute(
         f"SELECT DISTINCT lead_id FROM calls WHERE id IN ({placeholders}) AND lead_id IS NOT NULL",
         tuple(unique_ids),
     )
     lead_ids = [row["lead_id"] for row in cursor.fetchall()]
 
+    # Step 2: Delete the calls
     cursor.execute(f"DELETE FROM calls WHERE id IN ({placeholders})", tuple(unique_ids))
     deleted_count = cursor.rowcount or 0
 
+    # Step 3: Delete orphaned leads (leads that have zero remaining calls)
     if lead_ids:
         lead_placeholders = ", ".join([ph] * len(lead_ids))
         cursor.execute(
@@ -328,5 +347,5 @@ def delete_calls(call_ids: List[int], db_path: Optional[str] = None) -> int:
 
 
 def delete_call(call_id: int, db_path: Optional[str] = None) -> bool:
-    """Deletes a single call record by ID. Returns True if a row was deleted."""
+    """Shortcut to delete a single call by ID. Returns True if deleted."""
     return delete_calls([call_id], db_path=db_path) > 0

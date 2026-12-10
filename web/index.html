@@ -697,6 +697,20 @@
   </div>
 
   <script>
+    /*
+      ==========================================================================
+      Browser Caller & Phone Dialer Logic (web/index.html)
+      ==========================================================================
+      What this script does (in simple English):
+      1. Browser Call (`startCall`):
+         - Asks our backend (`POST /api/token`) for a LiveKit room token.
+         - Connects to LiveKit over WebRTC and turns on your microphone.
+         - Plays Asha's audio when she joins (`TrackSubscribed`) and prints
+           live captions (`TranscriptionReceived`) in the transcript box.
+      2. Phone Call (`dialPhone`):
+         - Sends a phone number to `POST /api/dial` so Asha calls a real phone.
+      ==========================================================================
+    */
     let currentRoom = null;
     const startBtn = document.getElementById("startBtn");
     const endBtn = document.getElementById("endBtn");
@@ -718,11 +732,13 @@
     let progressTick = null;
     let currentPercent = 0;
 
+    // Updates the "Active Pipeline" card when switching between English & Hindi
     function syncEngineSpecs() {
       const isHi = languageSelect.value === "hi";
       document.getElementById("specSpeech").innerText = isHi ? "Sarvam Saaras + Bulbul" : "Deepgram Nova-3 + Aura";
     }
 
+    // Updates the 4-step connection progress bar (0% -> 100%)
     function setConnectionProgress(percent, label, activeStepIndex, isDone = false) {
       currentPercent = percent;
       progressPanel.classList.add("visible");
@@ -741,6 +757,7 @@
       });
     }
 
+    // Slowly animates progress percentage while waiting on network/mic/agent
     function startSmoothProgress(maxPercent) {
       stopSmoothProgress();
       progressTick = setInterval(() => {
@@ -759,6 +776,7 @@
       }
     }
 
+    // Updates the top status pill and orb animation ("idle", "connecting", "connected")
     function updateStatus(text, state = "idle") {
       statusText.innerText = text;
       statusBadge.classList.remove("connected", "connecting");
@@ -771,6 +789,7 @@
       }
     }
 
+    // Appends one spoken message line to the Live Transcript panel
     function appendTranscript(speaker, text) {
       if (transcriptBox.innerHTML.includes("Click \"Start Call\"")) {
         transcriptBox.innerHTML = "";
@@ -783,8 +802,10 @@
       transcriptBox.scrollTop = transcriptBox.scrollHeight;
     }
 
+    // Main flow when user clicks "Start Call" in Browser mode
     async function startCall() {
       const lang = languageSelect.value;
+      // Guard so mic setup never overwrites 100% back down if Asha already joined
       let agentJoined = false;
       startBtn.disabled = true;
       startBtn.innerText = "Connecting...";
@@ -794,6 +815,7 @@
       startSmoothProgress(35);
       appendTranscript("System", "Starting voice session...");
 
+      // Friendly message if a cold cloud server takes >4.5s to wake up
       const wakeTimer = setTimeout(() => {
         if (statusBadge.classList.contains("connecting")) {
           updateStatus("Waking up AI server...", "connecting");
@@ -802,6 +824,7 @@
       }, 4500);
 
       try {
+        // Step 1: Request a LiveKit room token + dispatch Asha from FastAPI
         const tokenRes = await fetch("/api/token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -816,6 +839,7 @@
         setConnectionProgress(45, "Step 2/4: Joining voice room...", 1);
         startSmoothProgress(65);
 
+        // Step 2: Create LiveKit WebRTC room object and attach event listeners
         const room = new LivekitClient.Room({
           adaptiveStream: true,
           dynacast: true,
@@ -823,6 +847,7 @@
 
         currentRoom = room;
 
+        // Fires when Asha publishes her audio track -> play it in browser & jump to 100%
         room.on(LivekitClient.RoomEvent.TrackSubscribed, (track) => {
           if (track.kind === LivekitClient.Track.Kind.Audio) {
             agentJoined = true;
@@ -836,6 +861,7 @@
           }
         });
 
+        // Fires whenever final speech-to-text captions arrive for User or Asha
         room.on(LivekitClient.RoomEvent.TranscriptionReceived, (segments, participant) => {
           for (const seg of segments) {
             if (seg.final && seg.text) {
@@ -845,6 +871,7 @@
           }
         });
 
+        // Fires when either caller clicks End Call or Asha auto-closes the room after goodbye
         room.on(LivekitClient.RoomEvent.Disconnected, () => {
           stopSmoothProgress();
           progressPanel.classList.remove("visible", "done");
@@ -856,12 +883,14 @@
           currentRoom = null;
         });
 
+        // Step 3: Connect to LiveKit room and turn on the browser microphone
         await room.connect(data.url, data.token);
         if (!agentJoined) {
           setConnectionProgress(70, "Step 3/4: Enabling microphone...", 2);
         }
         await room.localParticipant.setMicrophoneEnabled(true);
 
+        // Step 4: Wait for Asha to publish her audio track
         if (!agentJoined) {
           setConnectionProgress(85, "Step 4/4: Waiting for Asha (AI)...", 3);
           startSmoothProgress(97);
@@ -882,6 +911,7 @@
       }
     }
 
+    // Disconnects the browser from the LiveKit room (triggers save on agent shutdown)
     async function endCall() {
       if (currentRoom) {
         updateStatus("Ending call & saving transcript...", "connecting");
@@ -889,6 +919,7 @@
       }
     }
 
+    // Switches between "Talk in Browser" (WebRTC) and "Call a Phone" (Vobiz SIP) tabs
     function switchMode(mode) {
       const isBrowser = mode === "browser";
       document.getElementById("tabBrowser").classList.toggle("active", isBrowser);
@@ -899,6 +930,7 @@
       document.getElementById("specTransport").innerText = isBrowser ? "LiveKit WebRTC" : "Vobiz SIP +91";
     }
 
+    // Triggers a real outbound SIP phone call via POST /api/dial
     async function dialPhone() {
       const phoneInput = document.getElementById("phoneInput");
       const dialBtn = document.getElementById("dialPhoneBtn");

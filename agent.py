@@ -1,8 +1,21 @@
 """
-What this file does:
-Runs the VoiceLead real-time voice agent worker using LiveKit Agents.
-Handles speech recognition, LLM reasoning with tool calling (lead qualification & scoring),
-speech synthesis, latency metrics collection, and saves call transcripts into the CRM.
+==============================================================================
+FILE: agent.py — Real-Time Voice AI Worker ("Asha")
+==============================================================================
+What this file does (in simple English):
+Runs a background LiveKit worker (`python agent.py start`) that handles every
+live voice conversation from start to finish:
+1. Joins a LiveKit room when dispatched by `server.py` or `make_call.py`.
+2. Builds the 3-step voice pipeline for the requested language:
+   - STT (Speech-to-Text): Deepgram Nova-3 (EN) or Sarvam Saaras v4 (HI)
+   - LLM (Brain): Google Gemini 2.5 Flash with tool calling
+   - TTS (Text-to-Speech): Deepgram Aura-2 (EN) or Sarvam Bulbul v3 (HI)
+   - VAD (Voice Activity Detection): Silero VAD (lets callers interrupt Asha)
+3. Collects latency metrics (STT duration, LLM TTFT, TTS TTFB) in real time.
+4. Captures lead info using `@llm.function_tool` (`save_lead_details`, `finish_call`).
+5. Scores the lead via `scoring.py`, saves transcript + metrics to CRM, and
+   closes the room gracefully after Asha finishes her goodbye.
+==============================================================================
 """
 
 import asyncio
@@ -18,24 +31,28 @@ from livekit.api import LiveKitAPI, DeleteRoomRequest
 from livekit.plugins import deepgram, google, sarvam
 
 import config
+# IMPORTANT: LiveKit plugins (like Silero) MUST be imported on the main thread at startup.
 if config.ENABLE_VAD:
     from livekit.plugins import silero
 from scoring import score_lead
 import db
 
-# Configure logging with clean format and no secrets
+# Configure clean logs (never print raw API keys or full phone numbers)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("voicelead-agent")
 
 
 def mask_phone(phone: Optional[str]) -> str:
-    """Masks all but the last 4 digits of a phone number for privacy."""
+    """Privacy helper: hides all digits except the last 4 (e.g. +919926189005 -> *********9005)."""
     p = str(phone or "").strip()
     if len(p) <= 4:
         return "****"
     return "*" * (len(p) - 4) + p[-4:]
 
 
+# ------------------------------------------------------------------------------
+# Step 1: Asha's System Prompt (personality, sales questions, FAQs, safety rules)
+# ------------------------------------------------------------------------------
 SYSTEM_PROMPT = """
 You are Asha, a polite and professional AI sales assistant for PumpCo Industrial Equipment.
 PumpCo sells industrial water pumps, heavy-duty electric motors, and air compressors.
@@ -75,8 +92,11 @@ Safety:
 """
 
 
+# ------------------------------------------------------------------------------
+# Step 2: Custom Agent Class with AI Tool Calling (`@llm.function_tool`)
+# ------------------------------------------------------------------------------
 class VoiceLeadAgent(Agent):
-    """Voice qualification agent with lead capture and call termination tools."""
+    """Defines Asha's conversation state and the Python tools Gemini can call during the call."""
 
     def __init__(self, room_name: str, language: str = "en", channel: str = "web", phone: str = ""):
         super().__init__(instructions=SYSTEM_PROMPT)
@@ -84,18 +104,21 @@ class VoiceLeadAgent(Agent):
         self.language = language
         self.channel = channel
         self.phone = phone
+        # Stores lead fields as the caller shares them during the call
         self.lead_data: Dict[str, Any] = {
             "name": "", "company": "", "phone": phone, "equipment_interest": "",
             "quantity": "", "timeline": "", "budget_range": "", "language": language,
         }
         self.summary = ""
         self.score = 0
+        # NOTE: We use `lead_label` instead of `label` because LiveKit's base `Agent` reserves `.label`
         self.lead_label = "unknown"
         self.call_finished = False
-        self._record_saved = False
+        self._record_saved = False  # Prevents saving the same call twice
         self._on_finish_save = None
         self._session = None
 
+    # NOTE: In livekit-agents 1.9.0+, tool methods MUST be `async def`.
     @llm.function_tool(description="Save customer lead qualification details.")
     async def save_lead_details(
         self,
@@ -106,7 +129,7 @@ class VoiceLeadAgent(Agent):
         timeline: str = "",
         budget: str = "",
     ) -> str:
-        """Stores lead details as they are discovered in the conversation."""
+        """Called automatically by Gemini whenever the caller mentions name, company, quantity, etc."""
         if name: self.lead_data["name"] = name
         if company: self.lead_data["company"] = company
         if equipment: self.lead_data["equipment_interest"] = equipment
@@ -119,10 +142,10 @@ class VoiceLeadAgent(Agent):
 
     @llm.function_tool(description="Finalize the qualification call with summary and scoring.")
     async def finish_call(self, summary: str, score: int = 0, label: str = "warm") -> str:
-        """Records call summary, lead score, and marks the call as completed."""
+        """Called by Gemini at the end of the call to score the lead, save data, and hang up cleanly."""
         self.summary = summary
 
-        # Always use deterministic PRD scoring logic as the single source of truth
+        # Always compute the final score using deterministic Python rules (scoring.py) instead of AI guessing
         computed_score, computed_label = score_lead(
             timeline=self.lead_data.get("timeline"),
             quantity=self.lead_data.get("quantity"),
@@ -135,23 +158,25 @@ class VoiceLeadAgent(Agent):
         self.call_finished = True
 
         logger.info(f"Call finished tool executed: score={self.score}, label={self.lead_label}")
+        # Save immediately so the dashboard updates right away
         if self._on_finish_save:
             asyncio.create_task(self._on_finish_save())
+        # Wait for Asha to finish speaking her goodbye, then close the LiveKit room
         if config.LIVEKIT_URL and config.LIVEKIT_API_KEY and config.LIVEKIT_API_SECRET:
             asyncio.create_task(close_room_gracefully(self.room_name, self._session))
         return "done"
 
 
 async def close_room_gracefully(room_name: str, session: Optional[AgentSession] = None):
-    """Waits until Asha's full goodbye speech finishes playing, then closes the LiveKit room."""
-    # Allow the post-tool goodbye response to start queuing on the session
+    """Waits until Asha finishes speaking her goodbye, then deletes the LiveKit room to hang up."""
+    # Small delay so the goodbye speech starts playing on the session first
     await asyncio.sleep(0.5)
     if session is not None:
         try:
             await asyncio.wait_for(session.wait_for_idle(), timeout=20.0)
         except Exception as e:
             logger.debug(f"wait_for_idle ended for {room_name}: {e}")
-    # Short natural pause after the final word finishes playing
+    # Short natural pause after the last word before disconnecting the call
     await asyncio.sleep(1.5)
     try:
         api = LiveKitAPI(config.LIVEKIT_URL, config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET)
@@ -162,11 +187,14 @@ async def close_room_gracefully(room_name: str, session: Optional[AgentSession] 
         logger.warning(f"Could not auto-close room {room_name}: {e}")
 
 
-_cached_vad = None
+# ------------------------------------------------------------------------------
+# Step 3: Build Speech Pipeline (STT + TTS + Gemini LLM + Cached Silero VAD)
+# ------------------------------------------------------------------------------
+_cached_vad = None  # Cache Silero VAD in memory so it loads only once across all calls
 
 
 def build_speech_pipeline(lang_code: str):
-    """Instantiates STT, TTS, and VAD based on requested language."""
+    """Creates the STT, TTS, LLM, and VAD objects for either English (Deepgram) or Hindi (Sarvam)."""
     global _cached_vad
     lang_cfg = config.get_language_config(lang_code)
 
@@ -197,6 +225,7 @@ def build_speech_pipeline(lang_code: str):
         model=config.LLM_MODEL,
         api_key=config.GOOGLE_API_KEY,
     )
+    # IMPORTANT: Gemini function calling requires API version "v1beta" (default "v1" returns HTTP 400)
     from google.genai import Client, types
     llm_instance._client = Client(
         api_key=config.GOOGLE_API_KEY,
@@ -212,15 +241,18 @@ def build_speech_pipeline(lang_code: str):
     return stt_instance, tts_instance, llm_instance, vad_instance, lang_cfg["greeting"]
 
 
+# ------------------------------------------------------------------------------
+# Step 4: Save Transcript, Lead Info & Latency Metrics to CRM
+# ------------------------------------------------------------------------------
 async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_time: float, latencies: dict):
-    """Formats transcript and performance metrics, then posts to CRM or SQLite."""
+    """Builds the transcript + latency averages and saves them via CRM API (with direct DB fallback)."""
     if agent._record_saved:
-        return
+        return  # Guard: avoid duplicate saves if both finish_call and room shutdown fire
     agent._record_saved = True
 
     duration = int(time.time() - start_time)
 
-    # Build clean text transcript
+    # Convert LiveKit chat history into readable lines ("User: ...\nAsha: ...")
     transcript_lines = []
     history_msgs = session.history.messages() if callable(getattr(session.history, "messages", None)) else session.history.messages
     for msg in history_msgs:
@@ -229,7 +261,7 @@ async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_t
             transcript_lines.append(f"{speaker}: {msg.text_content.strip()}")
     transcript_text = "\n".join(transcript_lines)
 
-    # Compute latency averages in milliseconds
+    # Convert average latencies from seconds to milliseconds (ms)
     stt_avg = (sum(latencies["stt"]) / len(latencies["stt"]) * 1000.0) if latencies["stt"] else 0.0
     llm_avg = (sum(latencies["llm"]) / len(latencies["llm"]) * 1000.0) if latencies["llm"] else 0.0
     tts_avg = (sum(latencies["tts"]) / len(latencies["tts"]) * 1000.0) if latencies["tts"] else 0.0
@@ -252,7 +284,7 @@ async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_t
 
     logger.info(f"Saving call: channel={agent.channel}, duration={duration}s, status={call_payload['status']}")
 
-    # Attempt POST to CRM API, fallback to local DB directly
+    # Primary save path: POST to FastAPI server (/api/calls) with X-API-Key
     saved = False
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
@@ -267,6 +299,7 @@ async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_t
     except Exception as e:
         logger.warning(f"Could not reach CRM API ({e}). Saving directly to local SQLite DB.")
 
+    # Fallback save path: write directly through db.py if CRM HTTP call failed
     if not saved:
         try:
             lead_dict = {**agent.lead_data, "score": agent.score, "label": agent.lead_label}
@@ -278,11 +311,14 @@ async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_t
             logger.error(f"Failed to save call to database: {db_err}")
 
 
+# ------------------------------------------------------------------------------
+# Step 5: SIP Phone Call Synchronization Helper
+# ------------------------------------------------------------------------------
 async def wait_for_call_active(room, participant, timeout: float = 45.0) -> None:
-    """Waits for a dialing/ringing SIP participant to become active before speaking."""
+    """For phone calls: waits until the person picks up (`sip.callStatus == 'active'`) before Asha speaks."""
     status = participant.attributes.get("sip.callStatus")
     if status not in ("dialing", "ringing"):
-        return
+        return  # Browser calls or already-answered calls return immediately
 
     answered = asyncio.Event()
 
@@ -302,12 +338,15 @@ async def wait_for_call_active(room, participant, timeout: float = 45.0) -> None
         room.off("participant_attributes_changed", _on_attr_changed)
 
 
+# ------------------------------------------------------------------------------
+# Step 6: Main Call Entrypoint (runs once per incoming/outbound call)
+# ------------------------------------------------------------------------------
 async def entrypoint(ctx: JobContext):
-    """Main worker entrypoint executed when an agent job is dispatched."""
+    """Connects to the room, warms up speech models, waits for caller, and starts Asha."""
     logger.info(f"VoiceLead agent job started in room: {ctx.room.name}")
     await ctx.connect()
 
-    # Parse metadata passed during dispatch
+    # 1. Read language, channel ("web"/"phone"), and phone number from dispatch metadata
     meta = {}
     if ctx.job.metadata:
         try:
@@ -321,12 +360,14 @@ async def entrypoint(ctx: JobContext):
 
     logger.info(f"Configuring agent: language={language}, channel={channel}, phone={mask_phone(phone)}")
 
-    # Initialize speech pipeline while phone is ringing so greeting plays instantly on answer
+    # 2. Warm up STT, TTS, LLM, and VAD BEFORE the phone is answered (prevents post-pickup silence)
     stt_inst, tts_inst, llm_inst, vad_inst, greeting = build_speech_pipeline(language)
 
+    # 3. Wait for the browser/SIP caller to join and answer
     participant = await ctx.wait_for_participant()
     await wait_for_call_active(ctx.room, participant)
 
+    # 4. Create the VoiceLeadAgent and AgentSession (with barge-in interruption enabled)
     agent = VoiceLeadAgent(room_name=ctx.room.name, language=language, channel=channel, phone=phone)
 
     session_kwargs = {
@@ -342,6 +383,7 @@ async def entrypoint(ctx: JobContext):
 
     session = AgentSession(**session_kwargs)
 
+    # 5. Listen to LiveKit metric events to record STT duration, LLM TTFT, and TTS TTFB
     latencies = {"stt": [], "llm": [], "tts": []}
     start_time = time.time()
 
@@ -355,17 +397,20 @@ async def entrypoint(ctx: JobContext):
         elif isinstance(m, TTSMetrics) and m.ttfb is not None:
             latencies["tts"].append(m.ttfb)
 
-    # Save immediately when finish_call runs, or on room shutdown as fallback
+    # 6. Register save hooks (runs on finish_call, or as a fallback if caller hangs up early)
     agent._session = session
     agent._on_finish_save = lambda: save_call_record(agent, session, start_time, latencies)
     ctx.add_shutdown_callback(lambda: save_call_record(agent, session, start_time, latencies))
 
-    # Start audio session and speak opening greeting
+    # 7. Start listening/speaking and play the opening recording-consent greeting
     await session.start(agent=agent, room=ctx.room)
     logger.info(f"Agent session active. Speaking greeting: {greeting[:40]}...")
     await session.say(greeting)
 
 
+# ------------------------------------------------------------------------------
+# Step 7: Worker Process Runner (uses lightweight threads to save container RAM)
+# ------------------------------------------------------------------------------
 if __name__ == "__main__":
     cli.run_app(
         WorkerOptions(

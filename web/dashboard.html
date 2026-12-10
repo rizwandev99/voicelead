@@ -521,6 +521,20 @@
   </div>
 
   <script>
+    /*
+      ==========================================================================
+      CRM Analytics Dashboard Logic (web/dashboard.html)
+      ==========================================================================
+      What this script does (in simple English):
+      1. `fetchData()`: Calls `/api/stats` and `/api/calls` in parallel to update
+         the 4 KPI cards and the recent calls table.
+      2. `openCallDetail(id)`: Calls `/api/calls/{id}` when you click a row and
+         shows full lead info, latency breakdown, summary, and transcript.
+      3. Single & Bulk Delete: Deletes selected call records via `DELETE /api/calls/{id}`
+         or `POST /api/calls/bulk-delete` after showing a confirmation modal.
+      4. Smart Auto-Refresh: Refreshes every 10 seconds, pausing when tab is hidden.
+      ==========================================================================
+    */
     let countdown = 10;
     let isFetching = false;
     let currentCalls = [];
@@ -535,6 +549,7 @@
       }
     }
 
+    // Loads dashboard KPI stats and call list from FastAPI in parallel
     async function fetchData(isManual = false) {
       if (isFetching) return;
       isFetching = true;
@@ -635,6 +650,7 @@
       updateBulkDeleteUI();
     }
 
+    // Renders all call rows into the HTML table and preserves checkbox selection state
     function renderCallsTable(calls) {
       currentCalls = calls || [];
       const existingIds = new Set(currentCalls.map(c => c.id));
@@ -705,6 +721,7 @@
       pendingDeleteIds = [];
     }
 
+    // Sends DELETE (1 row) or POST /bulk-delete (many rows) after user confirms in modal
     async function executePendingDelete() {
       if (pendingDeleteIds.length === 0) return;
       const execBtn = document.getElementById("confirmExecuteBtn");
@@ -752,6 +769,7 @@
       }
     }
 
+    // Fetches full call + lead details for one row and opens the Transcript/Details modal
     async function openCallDetail(callId) {
       currentModalCallId = callId;
       document.getElementById("modalDeleteBtn").style.display = "inline-flex";
@@ -794,6 +812,7 @@
       document.getElementById("detailModal").classList.remove("open");
     }
 
+    // Initial load + 10-second auto-refresh (pauses automatically when browser tab is hidden)
     fetchData();
     setInterval(() => {
       if (document.hidden || isFetching) return;

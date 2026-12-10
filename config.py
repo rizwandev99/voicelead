@@ -1,46 +1,52 @@
 """
-What this file does:
-Loads configuration from .env and exposes API keys, service settings,
-and the language provider mappings (Deepgram for English, Sarvam for Hindi).
-This is the single place where voice models and providers are configured.
+==============================================================================
+FILE: config.py — Central Settings & Language Configuration
+==============================================================================
+What this file does (in simple English):
+1. Reads secret API keys and settings from your `.env` file (or cloud env vars).
+2. Keeps all model names, URLs, and passwords in ONE place so other files don't
+   have to hardcode them.
+3. Maps each language ("en" for English, "hi" for Hindi/Hinglish) to the right
+   Speech-to-Text (listening) and Text-to-Speech (speaking) provider.
+==============================================================================
 """
 
 import os
 from dotenv import load_dotenv
 
-# Load environment variables from .env file
+# Step 1: Load variables from the local `.env` file into os.environ (if `.env` exists)
 load_dotenv()
 
-# LiveKit connection credentials
+# Step 2: LiveKit Cloud credentials (used to create rooms, tokens, and SIP calls)
 LIVEKIT_URL = os.getenv("LIVEKIT_URL", "")
 LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "")
 LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "")
 
-# AI service API keys
+# Step 3: AI service API keys (Google Gemini = brain, Deepgram = English voice, Sarvam = Hindi voice)
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
 DEEPGRAM_API_KEY = os.getenv("DEEPGRAM_API_KEY", "")
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
 
-# Model settings
-LLM_MODEL = os.getenv("LLM_MODEL", "gemini-2.5-flash")
-AGENT_NAME = "voicelead-agent"
+# Step 4: Which LLM brain and LiveKit worker name to use
+LLM_MODEL = os.getenv("LLM_MODEL", "gemini-2.5-flash")  # Fast Gemini model for low voice delay
+AGENT_NAME = "voicelead-agent"  # Must match the agent name LiveKit dispatches to rooms
 
-# Internal CRM and security
+# Step 5: Internal CRM API, database, and Voice Activity Detection (VAD) settings
 CRM_API_URL = os.getenv("CRM_API_URL", "http://localhost:8000")
-CRM_API_KEY = os.getenv("CRM_API_KEY", "voicelead_crm_secret_key_8f3a9b1c7d2e")
+CRM_API_KEY = os.getenv("CRM_API_KEY", "voicelead_crm_secret_key_8f3a9b1c7d2e")  # Protects POST /api/calls
 DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "admin123")
 DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "en")
-CRM_WEBHOOK_URL = os.getenv("CRM_WEBHOOK_URL", "")
-DATABASE_URL = os.getenv("DATABASE_URL", "")
-ENABLE_VAD = os.getenv("ENABLE_VAD", "true").lower() in ("1", "true", "yes")
+CRM_WEBHOOK_URL = os.getenv("CRM_WEBHOOK_URL", "")  # Optional external CRM (e.g. HubSpot/Zapier)
+DATABASE_URL = os.getenv("DATABASE_URL", "")  # If set -> Neon Postgres; if empty -> local SQLite
+ENABLE_VAD = os.getenv("ENABLE_VAD", "true").lower() in ("1", "true", "yes")  # Detects when caller speaks/interrupts
 
-# Phone / SIP settings
+# Step 6: Outbound phone call (SIP) settings for Vobiz
 SIP_OUTBOUND_TRUNK_ID = os.getenv("SIP_OUTBOUND_TRUNK_ID", "")
 CALL_DEFAULT_LANGUAGE = os.getenv("CALL_DEFAULT_LANGUAGE", "hi")
 
-# Language configuration dictionary
-# English uses Deepgram (Nova-3 STT + Aura TTS)
-# Hindi uses Sarvam AI (Saaras STT + Bulbul TTS)
+# Step 7: Language provider map
+# - English ("en") uses Deepgram: Nova-3 (STT = speech-to-text) + Aura-2 (TTS = text-to-speech)
+# - Hindi/Hinglish ("hi") uses Sarvam AI: Saaras v4 (STT) + Bulbul v3 with "simran" voice (TTS)
 LANGUAGES = {
     "en": {
         "stt_provider": "deepgram",
@@ -69,6 +75,6 @@ LANGUAGES = {
 
 
 def get_language_config(lang_code: str = "en") -> dict:
-    """Returns the speech and greeting configuration for the requested language code."""
+    """Returns the speech and greeting settings for 'en' or 'hi' (defaults to 'en' if unknown)."""
     code = (lang_code or DEFAULT_LANGUAGE).lower()
     return LANGUAGES.get(code, LANGUAGES["en"])

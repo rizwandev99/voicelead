@@ -1,8 +1,17 @@
 """
-What this file does:
-Places an outbound telephone call using LiveKit SIP telephony.
-Dispatches the VoiceLead agent worker to a dedicated room and initiates
-a SIP call to the target phone number using the configured outbound SIP trunk.
+==============================================================================
+FILE: make_call.py — Outbound Phone Dialer (LiveKit SIP + Vobiz)
+==============================================================================
+What this file does (in simple English):
+Places a real outbound phone call to a mobile number.
+Used in two ways:
+1. Called by `server.py` when someone clicks "Call Phone" on the web UI.
+2. Run directly from the terminal: `python make_call.py +919876543210 hi`
+
+How it avoids silence when the user picks up:
+It dispatches the AI agent (`agent.py`) FIRST so the speech models warm up
+while the phone is still ringing, then dials the phone via SIP.
+==============================================================================
 """
 
 import sys
@@ -22,7 +31,7 @@ logger = logging.getLogger("voicelead-phone")
 
 
 def normalize_phone_number(phone_number: str) -> str:
-    """Normalizes a phone number to E.164 format (defaults 10-digit Indian numbers to +91)."""
+    """Converts 10-digit Indian numbers (e.g. 9926189005) to E.164 format (+919926189005)."""
     digits = phone_number.strip().replace(" ", "").replace("-", "")
     if digits.isdigit() and len(digits) == 10:
         return f"+91{digits}"
@@ -32,7 +41,7 @@ def normalize_phone_number(phone_number: str) -> str:
 
 
 async def dial_outbound(phone_number: str, language: str = "hi") -> dict:
-    """Dials an outbound phone call and joins the VoiceLead AI agent to the room."""
+    """Creates a LiveKit room, dispatches Asha first, and dials the target phone via Vobiz SIP."""
     if not config.SIP_OUTBOUND_TRUNK_ID or not config.SIP_OUTBOUND_TRUNK_ID.strip():
         raise RuntimeError(
             "Phone not configured. Set SIP_OUTBOUND_TRUNK_ID in environment variables."
@@ -41,6 +50,7 @@ async def dial_outbound(phone_number: str, language: str = "hi") -> dict:
     clean_phone = normalize_phone_number(phone_number)
     lang = language if language in ("en", "hi") else config.CALL_DEFAULT_LANGUAGE
     room_name = f"call-{uuid.uuid4().hex[:8]}"
+    # Use only last 4 digits in participant identity for privacy
     participant_identity = f"phone-{clean_phone[-4:]}"
 
     print(f"[*] Preparing outbound phone call to {clean_phone} (Language: {lang})")
@@ -49,7 +59,7 @@ async def dial_outbound(phone_number: str, language: str = "hi") -> dict:
     api = LiveKitAPI(config.LIVEKIT_URL, config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET)
 
     try:
-        # 1. Dispatch VoiceLead agent first so runner + AI models warm up while the phone rings
+        # Step 1: Dispatch VoiceLead agent FIRST so worker + AI models warm up while phone rings
         meta = json.dumps({"language": lang, "channel": "phone", "phone": clean_phone})
         dispatch_req = CreateAgentDispatchRequest(
             agent_name=config.AGENT_NAME,
@@ -59,7 +69,7 @@ async def dial_outbound(phone_number: str, language: str = "hi") -> dict:
         print("[*] Dispatching VoiceLead agent worker...")
         await api.agent_dispatch.create_dispatch(dispatch_req)
 
-        # 2. Initiate SIP call and wait until the person answers
+        # Step 2: Dial the phone over Vobiz SIP trunk and wait until the person answers
         sip_req = CreateSIPParticipantRequest(
             sip_trunk_id=config.SIP_OUTBOUND_TRUNK_ID,
             sip_call_to=clean_phone,
@@ -85,11 +95,12 @@ async def dial_outbound(phone_number: str, language: str = "hi") -> dict:
         logger.error(f"SIP Call error: {e}")
         raise
     finally:
+        # Always close the LiveKit API HTTP client cleanly
         await api.aclose()
 
 
 def main():
-    """Parses command line arguments and executes the dialer."""
+    """CLI entrypoint: lets you trigger a test call straight from the command line."""
     if len(sys.argv) < 2:
         print("\nUsage: python make_call.py <phone_number_with_country_code> [language_code]")
         print("Example: python make_call.py +919876543210 hi\n")
