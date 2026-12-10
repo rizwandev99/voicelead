@@ -21,8 +21,8 @@ This document is the **persistent memory** for **VoiceLead** (PumpCo Industrial 
 
 ## 2. Key Architecture & Credentials Checklist
 * **Web Server & CRM API (`server.py`):** FastAPI serving `/`, `/dashboard`, `/api/token`, `/api/dial` (open web phone dialer, no PIN), `/api/calls`, `/api/stats`, `/health`.
-  * Dashboard & read endpoints (`/dashboard`, `/api/calls`, `/api/stats`) are intentionally **open (no auth)** for frictionless recruiter demos.
-  * Write endpoint (`POST /api/calls`) remains secured with `X-API-Key`.
+  * Dashboard & read/delete endpoints (`/dashboard`, `/api/calls`, `/api/stats`) are intentionally **open (no auth)** for frictionless recruiter demos.
+  * `agent.py` saves completed calls directly via `db.py` (no redundant HTTP `POST /api/calls` round-trip).
 * **Telephony / Vobiz SIP (`make_call.py`, `phone/setup_vobiz.py`):**
   * **Provider:** Vobiz (`console.vobiz.ai`, KYC verified, `₹525.000` prepaid balance, non-trial).
   * **Outbound Trunk:** Vobiz `PumpCo Outbound Trunk` (`062b8cde.sip.vobiz.ai`, SIP user `voicelead_sip`) → LiveKit Outbound Trunk **`ST_ccBYTqzYjbyv`** (`SIP_OUTBOUND_TRUNK_ID`). Verified working on `+919926189005` and `+918076023036`.

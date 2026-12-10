@@ -22,7 +22,6 @@ import asyncio
 import json
 import time
 import logging
-import httpx
 from typing import Optional, Dict, Any
 from livekit.agents import JobContext, JobExecutorType, WorkerOptions, cli, llm
 from livekit.agents.metrics import STTMetrics, LLMMetrics, TTSMetrics
@@ -245,7 +244,7 @@ def build_speech_pipeline(lang_code: str):
 # Step 4: Save Transcript, Lead Info & Latency Metrics to CRM
 # ------------------------------------------------------------------------------
 async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_time: float, latencies: dict):
-    """Builds the transcript + latency averages and saves them via CRM API (with direct DB fallback)."""
+    """Builds the transcript + latency averages and saves them directly via db.py."""
     if agent._record_saved:
         return  # Guard: avoid duplicate saves if both finish_call and room shutdown fire
     agent._record_saved = True
@@ -267,7 +266,6 @@ async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_t
     tts_avg = (sum(latencies["tts"]) / len(latencies["tts"]) * 1000.0) if latencies["tts"] else 0.0
 
     call_payload = {
-        "lead": agent.lead_data,
         "room_name": agent.room_name,
         "channel": agent.channel,
         "language": agent.language,
@@ -284,31 +282,14 @@ async def save_call_record(agent: VoiceLeadAgent, session: AgentSession, start_t
 
     logger.info(f"Saving call: channel={agent.channel}, duration={duration}s, status={call_payload['status']}")
 
-    # Primary save path: POST to FastAPI server (/api/calls) with X-API-Key
-    saved = False
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.post(
-                f"{config.CRM_API_URL}/api/calls",
-                json=call_payload,
-                headers={"X-API-Key": config.CRM_API_KEY},
-            )
-            if resp.status_code == 200:
-                saved = True
-                logger.info("Call successfully saved via CRM API.")
-    except Exception as e:
-        logger.warning(f"Could not reach CRM API ({e}). Saving directly to local SQLite DB.")
-
-    # Fallback save path: write directly through db.py if CRM HTTP call failed
-    if not saved:
-        try:
-            lead_dict = {**agent.lead_data, "score": agent.score, "label": agent.lead_label}
-            lead_id = db.save_lead(lead_dict)
-            call_dict = {**call_payload, "lead_id": lead_id}
-            db.save_call(call_dict)
-            logger.info("Call successfully saved to local SQLite database.")
-        except Exception as db_err:
-            logger.error(f"Failed to save call to database: {db_err}")
+        lead_dict = {**agent.lead_data, "score": agent.score, "label": agent.lead_label}
+        lead_id = db.save_lead(lead_dict)
+        call_dict = {**call_payload, "lead_id": lead_id}
+        db.save_call(call_dict)
+        logger.info("Call successfully saved to database.")
+    except Exception as db_err:
+        logger.error(f"Failed to save call to database: {db_err}")
 
 
 # ------------------------------------------------------------------------------

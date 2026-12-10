@@ -11,7 +11,6 @@ Acts as the "front desk" for VoiceLead:
    - `POST /api/token` -> Gives browser a LiveKit room token & dispatches Asha
    - `POST /api/dial`  -> Places a real outbound phone call via Vobiz SIP
 3. Manages call records in the database (PostgreSQL or SQLite):
-   - `POST /api/calls`             -> Saves a finished call (protected by X-API-Key)
    - `GET /api/calls`              -> Lists recent calls for the dashboard
    - `GET /api/calls/{id}`         -> Fetches one full call + transcript
    - `DELETE /api/calls/{id}`      -> Deletes a call record
@@ -23,8 +22,8 @@ Acts as the "front desk" for VoiceLead:
 import json
 import uuid
 import logging
-from typing import Optional, List
-from fastapi import FastAPI, Header, HTTPException, status
+from typing import List
+from fastapi import FastAPI, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -63,33 +62,6 @@ class TokenRequest(BaseModel):
 class DialRequest(BaseModel):
     phone: str = Field(..., description="Phone number to dial (e.g. +919926189005 or 10-digit mobile)")
     language: str = Field(default="hi", description="Conversation language (en or hi)")
-
-
-class LeadDetails(BaseModel):
-    name: Optional[str] = ""
-    company: Optional[str] = ""
-    phone: Optional[str] = ""
-    equipment_interest: Optional[str] = ""
-    quantity: Optional[str] = ""
-    timeline: Optional[str] = ""
-    budget_range: Optional[str] = ""
-    language: Optional[str] = "en"
-
-
-class SaveCallRequest(BaseModel):
-    lead: Optional[LeadDetails] = None
-    room_name: Optional[str] = ""
-    channel: Optional[str] = "web"
-    language: Optional[str] = "en"
-    duration_seconds: Optional[int] = 0
-    transcript: Optional[str] = Field(default="", max_length=50000)
-    summary: Optional[str] = ""
-    score: Optional[int] = 0
-    label: Optional[str] = "unknown"
-    avg_stt_ms: Optional[float] = 0.0
-    avg_llm_ms: Optional[float] = 0.0
-    avg_tts_ms: Optional[float] = 0.0
-    status: Optional[str] = "completed"
 
 
 class BulkDeleteRequest(BaseModel):
@@ -172,29 +144,8 @@ async def dial_phone_endpoint(body: DialRequest):
 
 
 # ------------------------------------------------------------------------------
-# Step 6: CRM Database Read / Write / Delete Endpoints
+# Step 6: CRM Database Read / Delete Endpoints
 # ------------------------------------------------------------------------------
-
-@app.post("/api/calls")
-async def save_call_endpoint(payload: SaveCallRequest, x_api_key: Optional[str] = Header(None)):
-    """Saves a completed call's lead details, transcript, and metrics. Requires X-API-Key."""
-    if x_api_key != config.CRM_API_KEY:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API Key")
-
-    # Save the lead row first so we get a `lead_id` to link to the call
-    lead_data = payload.lead.model_dump() if payload.lead else {}
-    lead_data["score"] = payload.score
-    lead_data["label"] = payload.label
-    lead_data["language"] = payload.language
-
-    lead_id = db.save_lead(lead_data)
-
-    # Save the call row linked to `lead_id`
-    call_dict = payload.model_dump()
-    call_dict["lead_id"] = lead_id
-    call_id = db.save_call(call_dict)
-
-    return {"status": "saved", "call_id": call_id, "lead_id": lead_id}
 
 
 @app.get("/api/calls")

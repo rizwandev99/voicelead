@@ -108,35 +108,22 @@ def test_api_health_check(client):
     assert response.json() == {"status": "ok"}
 
 
-def test_api_unauthorized_save_call(client):
-    """POST /api/calls must reject requests missing or having wrong X-API-Key."""
-    # Missing key
-    resp_missing = client.post("/api/calls", json={"summary": "Unauthorized attempt"})
-    assert resp_missing.status_code == 401
-
-    # Invalid key
-    resp_invalid = client.post(
-        "/api/calls",
-        json={"summary": "Unauthorized attempt"},
-        headers={"X-API-Key": "wrong_key_123"},
-    )
-    assert resp_invalid.status_code == 401
-
-
 def test_api_save_and_retrieve_call(client):
-    """POST /api/calls with valid key saves record and appears in list and stats."""
-    headers = {"X-API-Key": config.CRM_API_KEY}
-    payload = {
-        "lead": {
-            "name": "Vikram Singh",
-            "company": "Bharat Heavy Industries",
-            "phone": "+919876543210",
-            "equipment_interest": "compressors",
-            "quantity": "4",
-            "timeline": "immediate",
-            "budget_range": "25 lakhs",
-            "language": "hi",
-        },
+    """Saving via db.py appears in /api/calls, /api/calls/{id}, and /api/stats."""
+    lead_id = db.save_lead({
+        "name": "Vikram Singh",
+        "company": "Bharat Heavy Industries",
+        "phone": "+919876543210",
+        "equipment_interest": "compressors",
+        "quantity": "4",
+        "timeline": "immediate",
+        "budget_range": "25 lakhs",
+        "language": "hi",
+        "score": 90,
+        "label": "hot",
+    })
+    call_id = db.save_call({
+        "lead_id": lead_id,
         "room_name": "test-qualification-room",
         "channel": "web",
         "language": "hi",
@@ -149,15 +136,10 @@ def test_api_save_and_retrieve_call(client):
         "avg_llm_ms": 380.0,
         "avg_tts_ms": 190.0,
         "status": "completed",
-    }
-
-    # 1. Save call
-    save_resp = client.post("/api/calls", json=payload, headers=headers)
-    assert save_resp.status_code == 200
-    call_id = save_resp.json()["call_id"]
+    })
     assert call_id > 0
 
-    # 2. Get call detail from open dashboard API
+    # 1. Get call detail from open dashboard API
     detail_resp = client.get(f"/api/calls/{call_id}")
     assert detail_resp.status_code == 200
     data = detail_resp.json()
@@ -165,7 +147,7 @@ def test_api_save_and_retrieve_call(client):
     assert data["score"] == 90
     assert data["label"] == "hot"
 
-    # 3. Check stats
+    # 2. Check stats
     stats_resp = client.get("/api/stats")
     assert stats_resp.status_code == 200
     stats = stats_resp.json()
@@ -175,22 +157,15 @@ def test_api_save_and_retrieve_call(client):
 
 def test_api_delete_single_and_bulk_calls(client):
     """DELETE /api/calls/{id} and POST /api/calls/bulk-delete remove calls and orphaned leads."""
-    headers = {"X-API-Key": config.CRM_API_KEY}
-
     def _create_call(name: str) -> int:
-        resp = client.post(
-            "/api/calls",
-            json={
-                "lead": {"name": name, "company": "Test Co"},
-                "room_name": f"room-{name}",
-                "score": 50,
-                "label": "warm",
-                "status": "completed",
-            },
-            headers=headers,
-        )
-        assert resp.status_code == 200
-        return resp.json()["call_id"]
+        lead_id = db.save_lead({"name": name, "company": "Test Co", "score": 50, "label": "warm"})
+        return db.save_call({
+            "lead_id": lead_id,
+            "room_name": f"room-{name}",
+            "score": 50,
+            "label": "warm",
+            "status": "completed",
+        })
 
     id1 = _create_call("Lead One")
     id2 = _create_call("Lead Two")
