@@ -28,7 +28,6 @@ from fastapi import FastAPI, Header, HTTPException, status
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-import httpx
 from livekit.api import AccessToken, VideoGrants, LiveKitAPI, CreateAgentDispatchRequest
 
 import config
@@ -194,14 +193,6 @@ async def save_call_endpoint(payload: SaveCallRequest, x_api_key: Optional[str] 
     call_dict = payload.model_dump()
     call_dict["lead_id"] = lead_id
     call_id = db.save_call(call_dict)
-
-    # Optional: forward the call record to an external CRM webhook (e.g. HubSpot/Zapier)
-    if config.CRM_WEBHOOK_URL:
-        try:
-            async with httpx.AsyncClient(timeout=3.0) as client:
-                await client.post(config.CRM_WEBHOOK_URL, json=call_dict)
-        except Exception as err:
-            logger.warning(f"Failed to post to external webhook: {err}")
 
     return {"status": "saved", "call_id": call_id, "lead_id": lead_id}
 

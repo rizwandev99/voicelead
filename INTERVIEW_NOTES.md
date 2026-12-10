@@ -10,7 +10,7 @@ This document provides a concise, high-impact guide for explaining the architect
 | :--- | :--- | :--- |
 | **ASR, NLP/NLU, Conversational AI** | `agent.py`, `config.py` | Multi-language STT (Deepgram Nova-3 + Sarvam Saaras) + Gemini 2.5 Flash with tool calling |
 | **Python & Real-Time Media** | `agent.py`, `server.py` | LiveKit Agents Python SDK, WebRTC streaming, asyncio concurrency |
-| **API & CRM Integration** | `server.py`, `db.py` | FastAPI REST endpoints, Pydantic validation, SQLite CRM, optional webhook export |
+| **API & CRM Integration** | `server.py`, `db.py` | FastAPI REST endpoints, Pydantic validation, Neon Postgres / SQLite CRM |
 | **Latency Tracking & Optimization** | `agent.py`, `web/dashboard.html` | Real-time metric events for STT, LLM TTFT, and TTS TTFB; streaming audio pipeline |
 | **Barge-in / Voice Activity Detection** | `agent.py` | Silero local VAD + native LiveKit turn-detection and interruption handling |
 | **Security & Privacy** | `server.py`, `agent.py` | API key auth (`X-API-Key`), phone number masking, consent greeting |
@@ -58,7 +58,7 @@ This document provides a concise, high-impact guide for explaining the architect
 * Database operations use parameterized SQL queries preventing injection, and the CRM write endpoint (`POST /api/calls`) is protected by `X-API-Key`.
 
 ### 9. How would you integrate HubSpot or Salesforce?
-* `server.py` implements a CRM webhook trigger (`CRM_WEBHOOK_URL`). In production, this pushes the structured payload into a message broker (e.g., AWS SQS or RabbitMQ) or directly executes HubSpot/Salesforce REST API client calls with OAuth tokens.
+* `server.py` already structures every finished call into a validated Pydantic payload (`SaveCallRequest`) in `POST /api/calls`. To integrate HubSpot or Salesforce in production, we can publish that structured payload to a message broker (e.g., AWS SQS or RabbitMQ) or trigger HubSpot/Salesforce REST API calls (with OAuth tokens) right after `db.save_call()`.
 
 ### 10. How would you scale to 1,000 calls a day, and what are the unit costs?
 * **Scalability:** The architecture is decoupled:

@@ -35,7 +35,6 @@ AGENT_NAME = "voicelead-agent"  # Must match the agent name LiveKit dispatches t
 CRM_API_URL = os.getenv("CRM_API_URL", "http://localhost:8000")
 CRM_API_KEY = os.getenv("CRM_API_KEY", "voicelead_crm_secret_key_8f3a9b1c7d2e")  # Protects POST /api/calls
 DEFAULT_LANGUAGE = os.getenv("DEFAULT_LANGUAGE", "en")
-CRM_WEBHOOK_URL = os.getenv("CRM_WEBHOOK_URL", "")  # Optional external CRM (e.g. HubSpot/Zapier)
 DATABASE_URL = os.getenv("DATABASE_URL", "")  # If set -> Neon Postgres; if empty -> local SQLite
 ENABLE_VAD = os.getenv("ENABLE_VAD", "true").lower() in ("1", "true", "yes")  # Detects when caller speaks/interrupts
 
